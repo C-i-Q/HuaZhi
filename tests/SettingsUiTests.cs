@@ -94,6 +94,22 @@ namespace HuaZhi
             Equal(ApiFormat.ChatCompletions,saved.Format);
         }
 
+        static void TestPickerCannotApplyWhileFiltering()
+        {
+            var stub = new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            bool saved=false;
+            var w = new SettingsWindow(Config(),s=>saved=true,new SettingsClient(stub)).View;
+            Click(w,"FetchModels");
+            PumpUntil(()=>Field<Grid>(w,"Picker").Visibility == Visibility.Visible);
+            Field<TextBox>(w,"Filter").Text="missing";
+            Equal(false,Field<Button>(w,"Save").IsDefault);
+            Click(w,"Save");
+            Equal(false,saved);
+            Click(w,"Back");
+            Click(w,"Save");
+            Equal(true,saved);
+        }
+
         static void TestChangingCredentialsOrClosingCancelsModelLookup()
         {
             foreach (var change in new[] { "address", "key", "close" })

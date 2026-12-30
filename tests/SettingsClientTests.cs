@@ -66,6 +66,19 @@ namespace HuaZhi
             }
         }
 
+        static void TestInconsistentReleaseMetadataCannotReportCurrentOrInstallAnotherVersion()
+        {
+            var stub = new CatalogStub();
+            using (var client = new SettingsClient(stub))
+            {
+                foreach (var reply in new[] { JsonResult("{\"tag_name\":\"v1.2.0\"}"),JsonResult(Metadata(new byte[123])) })
+                {
+                    stub.Reply=()=>stub.Method==HttpMethod.Head ? ReleaseRedirect("v1.3.0") : reply;
+                    Throws<ChatError>(()=>client.CheckAsync(CancellationToken.None).GetAwaiter().GetResult());
+                }
+            }
+        }
+
         sealed class UnsizedStream : MemoryStream
         {
             public UnsizedStream(byte[] bytes) : base(bytes,false) { }

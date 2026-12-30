@@ -278,7 +278,7 @@ namespace HuaZhi
 
         void Save()
         {
-            if (Installing || (lookup.Busy && !fetching)) return;
+            if (Installing || models != null || (lookup.Busy && !fetching)) return;
             Settings edited;
             try
             {

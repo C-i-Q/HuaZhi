@@ -75,11 +75,12 @@ namespace HuaZhi
                         const string prefix = Releases+"tag/";
                         if (code < 300 || code >= 400 || location == null || !location.IsAbsoluteUri ||
                             !location.AbsoluteUri.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException();
+                            throw new ChatError("无法读取正式版版本号，稍后启动时会再次检查。");
                         version = UpdatePackage.ParseTag(location.AbsoluteUri.Substring(prefix.Length));
                     }
                 }
             }
+            catch (ChatError) { throw; }
             catch (Exception)
             {
                 stop.ThrowIfCancellationRequested();
@@ -87,7 +88,9 @@ namespace HuaZhi
             }
             finally { Chat.Gate.Release(); }
             if (version <= ReleaseInfo.Current) return new UpdatePackage(version);
-            return await LatestAsync(stop).ConfigureAwait(false);
+            var offer = await LatestAsync(stop).ConfigureAwait(false);
+            if (offer.Version != version) throw new ChatError("版本信息正在同步，稍后启动时会再次检查。");
+            return offer;
         }
 
         public async Task<UpdatePackage> LatestAsync(CancellationToken stop)

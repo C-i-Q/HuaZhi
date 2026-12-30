@@ -11,6 +11,15 @@ namespace HuaZhi
     {
         const string SignalPrefix = @"Local\HuaZhi.Update.";
 
+        // Wait on the process directly: no Exited callback can race with disposal after a failed launch.
+        sealed class ExitSignal : WaitHandle
+        {
+            public ExitSignal(Process process)
+            {
+                SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(process.Handle,false);
+            }
+        }
+
         public static void Install(byte[] program, Version offered)
         {
             var running = Assembly.GetEntryAssembly();
@@ -46,10 +55,8 @@ namespace HuaZhi
                         File.Move(stage,path);
                         switched=true;
                         using (var child = Process.Start(start))
-                        using (var exited = new ManualResetEvent(false))
+                        using (var exited = new ExitSignal(child))
                         {
-                            child.Exited += delegate { exited.Set(); };
-                            child.EnableRaisingEvents=true;
                             if (WaitHandle.WaitAny(new WaitHandle[]{ready,exited},10000) != 0 || child.HasExited)
                             {
                                 if (!child.HasExited) { child.Kill(); child.WaitForExit(3000); }

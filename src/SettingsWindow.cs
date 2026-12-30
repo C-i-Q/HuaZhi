@@ -153,7 +153,7 @@ namespace HuaZhi
                 if (ids == null) { Error(error); return; }
                 models = ids;
                 ButtonNamed("CheckUpdate").IsEnabled = false;
-                ButtonNamed("Save").IsDefault = false;
+                ButtonNamed("Save").IsEnabled = ButtonNamed("Save").IsDefault = false;
                 Get<ScrollViewer>("Scroller").Visibility = Get<StackPanel>("Footer").Visibility = Visibility.Hidden;
                 picker.Visibility = Visibility.Visible;
                 FilterModels();
@@ -188,7 +188,7 @@ namespace HuaZhi
             filter.Clear();
             picker.Visibility = Visibility.Collapsed;
             Get<ScrollViewer>("Scroller").Visibility = Get<StackPanel>("Footer").Visibility = Visibility.Visible;
-            ButtonNamed("CheckUpdate").IsEnabled = ButtonNamed("Save").IsDefault = true;
+            ButtonNamed("CheckUpdate").IsEnabled = ButtonNamed("Save").IsEnabled = ButtonNamed("Save").IsDefault = true;
             model.Focus();
         }
 

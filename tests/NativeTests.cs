@@ -76,8 +76,10 @@ namespace HuaZhi
             Forms.Application.EnableVisualStyles();
             Forms.Application.SetCompatibleTextRenderingDefault(false);
             string path = Path.Combine(Path.GetTempPath(),"HuaZhi-" + Guid.NewGuid().ToString("N"),"settings.dat");
-            bool shown = false, empty = false;
-            using (var tray = new Tray(path,new CatalogStub()))
+            bool shown = false, empty = false, offered = false;
+            var release = new CatalogStub();
+            release.Reply=()=> release.Method == System.Net.Http.HttpMethod.Head ? ReleaseRedirect("v1.10.0") : JsonResult(Metadata(new byte[123]));
+            using (var tray = new Tray(path,release))
             using (var guard = new Forms.Timer { Interval = 5000 })
             {
                 EventHandler ready = null;
@@ -89,6 +91,9 @@ namespace HuaZhi
                         var w = editor.View;
                         shown = w.IsVisible && Field<TextBox>(w,"Address").IsVisible && Field<TextBox>(w,"Model").IsVisible && Field<PasswordBox>(w,"Password").IsVisible;
                         empty = Field<TextBox>(w,"Address").Text == "" && Field<TextBox>(w,"Model").Text == "" && Field<PasswordBox>(w,"Password").Password == "" && Field<CheckBox>(w,"Think").IsChecked == false && Field<CheckBox>(w,"SmartSearch").IsChecked == false;
+                        PumpUntil(()=>Field<Button>(w,"Release").IsVisible);
+                        offered=Field<TextBlock>(w,"UpdateStatus").Text.Contains("1.10.0") && release.Calls==2;
+                        Click(w,"DismissUpdate");
                         w.Close();
                     }
                     tray.ExitThread();
@@ -99,10 +104,10 @@ namespace HuaZhi
                 try { Forms.Application.Run(tray); }
                 finally { Forms.Application.Idle -= ready; }
             }
-            Equal(true,shown && empty);
+            Equal(true,shown && empty && offered);
             Equal(false,File.Exists(path));
             Equal(false,File.Exists(Path.Combine(Path.GetDirectoryName(path),"last-version.txt")));
-            Console.WriteLine("First run: blank fields visible, thinking off, closing created no profile.");
+            Console.WriteLine("First run: blank fields, automatic update offer dismissed without downloading or creating a profile.");
         }
 
         static void upgrade()
