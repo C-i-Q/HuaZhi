@@ -1,6 +1,8 @@
 using System;
 using System.Drawing;
+using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace HuaZhi
@@ -8,8 +10,9 @@ namespace HuaZhi
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "--after-update" && !UpdateInstaller.Resume(args)) return;
             bool first;
             using (var instance = new Mutex(true, @"Local\HuaZhi.323B0785-203C-4C33-90DF-54160C1EF09B", out first))
             {
@@ -18,7 +21,7 @@ namespace HuaZhi
                 Application.SetCompatibleTextRenderingDefault(false);
                 try
                 {
-                    using (var tray = new Tray(Settings.PathName)) Application.Run(tray);
+                    using (var tray = new Tray(Settings.PathName,null)) Application.Run(tray);
                 }
                 catch (Exception)
                 {
@@ -50,22 +53,28 @@ namespace HuaZhi
         readonly Icon icon;
         readonly ToolStripMenuItem explain;
         readonly string settingsPath;
+        readonly HttpMessageHandler updateHandler;
+        CancellationTokenSource updateCheck;
+        UpdatePackage latest;
+        string updateError;
         Settings settings = new Settings();
         SettingsWindow editor;
+        WhatsNewWindow notes;
         QuestionWindow prompt;
         AnswerWindow answer;
         Chat chat;
         bool exiting;
 
-        public Tray(string settingsPath)
+        public Tray(string settingsPath, HttpMessageHandler updateHandler)
         {
             this.settingsPath = settingsPath;
+            this.updateHandler = updateHandler;
             icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             explain = new ToolStripMenuItem("框选解读");
             menu.Items.Add(explain);
             menu.Items.Add("设置…", null, delegate { ShowSettings(""); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("退出划知", null, delegate { ExitThread(); });
+            menu.Items.Add("退出划知", null, delegate { if (editor == null || !editor.Installing) ExitThread(); });
             tray = new NotifyIcon { Icon = icon, Text = "划知", ContextMenuStrip = menu, Visible = true };
             tray.MouseDoubleClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Choose(); };
             tray.BalloonTipClicked += delegate { ShowSettings(""); };
@@ -82,12 +91,45 @@ namespace HuaZhi
         void Start(object sender, EventArgs e)
         {
             Application.Idle -= Start;
+            CheckOnLaunch();
             try { settings = Settings.Load(settingsPath); }
             catch (Exception) { ShowSettings("设置文件或密钥不可用，请重新配置。"); return; }
             if (settings.ResolveKey().Length == 0) { ShowSettings(""); return; }
             try { hotkeys.Apply(settings.Hotkey, delegate {}); }
             catch (InvalidOperationException) { ShowSettings("快捷键已被占用，请换一个。也可以双击托盘图标框选。"); return; }
             Updated();
+            if (ReleaseInfo.RecordVersion(settingsPath)) ShowNotes();
+        }
+
+        async void CheckOnLaunch()
+        {
+            // One check per process. Never construct a WPF window just to announce a release.
+            using (var stop = new CancellationTokenSource())
+            {
+                updateCheck = stop;
+                try
+                {
+                    latest = await Task.Run(async delegate {
+                        using (var client = new SettingsClient(updateHandler))
+                            return await client.CheckAsync(stop.Token).ConfigureAwait(false);
+                    });
+                }
+                catch (OperationCanceledException) { return; }
+                catch (ChatError e) { updateError = e.Message; }
+                catch (Exception) { updateError = "暂时无法检查更新。"; }
+                finally { updateCheck = null; }
+            }
+            if (exiting) return;
+            if (editor != null) editor.ShowUpdate(latest,updateError);
+            else if (latest != null && latest.CanInstall)
+                tray.ShowBalloonTip(5000,"划知 v" + latest.Version + " 可用","点击查看更新，可选择立即更新或稍后再说。",ToolTipIcon.None);
+        }
+
+        void ShowNotes()
+        {
+            notes = new WhatsNewWindow();
+            notes.View.Closed += delegate { notes = null; };
+            notes.ShowNear(null);
         }
 
         void Updated()
@@ -100,14 +142,17 @@ namespace HuaZhi
         {
             if (state.Selecting || exiting) return;
             if (editor != null) { editor.View.Activate(); return; }
+            if (notes != null) notes.View.Close();
             if (prompt != null) prompt.View.Close();
             if (answer != null) answer.View.Close();
             editor = new SettingsWindow(settings, changed => {
                 hotkeys.Apply(changed.Hotkey, () => changed.Save(settingsPath));
                 settings = changed;
+                ReleaseInfo.RecordVersion(settingsPath);
                 Updated();
                 tray.ShowBalloonTip(3000, "划知已就绪", "按 " + settings.Hotkey + " 拖选，回车直接解释，也可以先输入问题。", ToolTipIcon.None);
-            });
+            },null,ExitThread);
+            if (latest != null || updateError != null) editor.ShowUpdate(latest,updateError);
             if (warning.Length != 0) editor.Warn(warning);
             editor.View.Closed += delegate { editor = null; };
             editor.ShowNear(null);
@@ -118,6 +163,7 @@ namespace HuaZhi
             if (state.Selecting || exiting) return;
             if (editor != null) { editor.View.Activate(); return; }
             if (!state.BeginSelection(settings)) { ShowSettings(""); return; }
+            if (notes != null) notes.View.Close();
             Bitmap cut = null;
             try
             {
@@ -170,16 +216,24 @@ namespace HuaZhi
             }
         }
 
+        // Keep WPF out of the tray-only shutdown path as well as startup.
+        void ClosePanels()
+        {
+            if (notes != null) notes.View.Close();
+            if (prompt != null) prompt.View.Close();
+            if (answer != null) answer.View.Close();
+            if (editor != null) editor.View.Close();
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing && !exiting)
             {
                 exiting = true;
+                if (updateCheck != null) updateCheck.Cancel();
                 Application.Idle -= Start;
                 hotkeys.Dispose();
-                if (prompt != null) prompt.View.Close();
-                if (answer != null) answer.View.Close();
-                if (editor != null) editor.View.Close();
+                if (notes != null || prompt != null || answer != null || editor != null) ClosePanels();
                 if (chat != null) chat.Dispose();
                 tray.Visible = false;
                 tray.Dispose();

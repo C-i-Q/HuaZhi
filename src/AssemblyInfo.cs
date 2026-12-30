@@ -5,4 +5,4 @@ using System.Runtime.Versioning;
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("划知")]
 [assembly: AssemblyProduct("划知 · 选区解释助手")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]

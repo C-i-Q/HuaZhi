@@ -14,8 +14,8 @@ namespace HuaZhi
     {
         const string SampleUri = "data:image/png;base64,dGVzdA==";
         const string Good = ": comment\n\ndata: {\"choices\":[{\"delta\":{\"reasoning_content\":\"ignore\"}}]}\n\n" +
-            "data: {\"choices\":[{\"delta\":{\"content\":\"导数\"}}]}\r\n\r\n" +
-            "data:{\"choices\":[{\"delta\":{\"content\":\"是变化率。\"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"FIFO\"}}]}\r\n\r\n" +
+            "data:{\"choices\":[{\"delta\":{\"content\":\" 指先进先出。\"}}]}\n\n" +
             "data: {\"choices\":[],\"usage\":{}}\n\ndata: [DONE]\n\n";
 
         sealed class EndpointStub : HttpMessageHandler
@@ -91,9 +91,9 @@ namespace HuaZhi
             {
                 var parts = new List<string>();
                 string answer = Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, parts.Add);
-                Equal("导数是变化率。", answer);
+                Equal("FIFO 指先进先出。", answer);
                 Equal(2, parts.Count);
-                Equal("导数", parts[0]);
+                Equal("FIFO", parts[0]);
                 Equal("Bearer " + Fake, http.Auth);
                 Equal(Service + "/chat/completions", http.Address);
                 var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(http.Request);
@@ -136,7 +136,7 @@ namespace HuaZhi
             var http = new EndpointStub { Reply = n => n == 1 ? new HttpResponseMessage((HttpStatusCode)429) : StreamResult(Good) };
             using (var chat = new Chat(http))
             {
-                Equal("导数是变化率。", Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
+                Equal("FIFO 指先进先出。", Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
                 Equal(2, http.Calls);
                 http.Reply = n => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent(Fake) };
                 try { Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}); throw new Exception(); }
@@ -165,6 +165,7 @@ namespace HuaZhi
         sealed class PendingRead : Stream
         {
             readonly TaskCompletionSource<int> result = new TaskCompletionSource<int>();
+            public bool Released { get { return result.Task.IsCompleted; } }
             public readonly ManualResetEventSlim Started = new ManualResetEventSlim();
             public override Task<int> ReadAsync(byte[] b, int i, int n, CancellationToken ct) { Started.Set(); return result.Task; }
             protected override void Dispose(bool disposing) { result.TrySetResult(0); base.Dispose(disposing); }
@@ -193,7 +194,7 @@ namespace HuaZhi
                 Equal(1, http.Calls);
                 token.Cancel();
                 Equal(true, two.Wait(3000));
-                Equal("导数是变化率。", two.Result);
+                Equal("FIFO 指先进先出。", two.Result);
                 Throws<OperationCanceledException>(() => one.GetAwaiter().GetResult());
                 Equal(2, http.Calls);
             }

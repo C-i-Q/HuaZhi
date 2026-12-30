@@ -17,7 +17,7 @@ namespace HuaZhi
 {
     static partial class Checks
     {
-        const string Example = "**导数就是瞬时变化率。**\n\n比如位置 s(t) = t²，它的导数 s′(t) = 2t 就是瞬时速度。\n\n在 t = 3 秒时，速度是 **6 米/秒**。";
+        const string Example = "**FIFO 就是先进先出。**\n\n就像排队买票，先来的人先买。放在打印队列里，就是先提交的文件先打印。";
 
         static void TestCancelRejectsLateCallbacks()
         {
@@ -202,7 +202,7 @@ namespace HuaZhi
 
         static void TestTypedQuestionIsFirstPromptAndStaysInContext()
         {
-            const string custom = "用一个例子说明斜率";
+            const string custom = "举个排队的例子";
             var http = new EndpointStub();
             using (var chat = new Chat(http))
             {
@@ -457,7 +457,7 @@ namespace HuaZhi
                 PumpUntil(() => question.IsEnabled);
                 var doc = Field<RichTextBox>(window, "Output").Document;
                 Equal(false,Field<TextBlock>(window,"Status").Text.Contains("demo-vision"));
-                Equal(true, new TextRange(doc.ContentStart, doc.ContentEnd).Text.Contains("导数是变化率。"));
+                Equal(true, new TextRange(doc.ContentStart, doc.ContentEnd).Text.Contains("FIFO 指先进先出。"));
                 question.Text = "能给个例子吗？";
                 Equal(true, send.IsEnabled);
                 send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -483,11 +483,30 @@ namespace HuaZhi
         static void preview(string dir)
         {
             Directory.CreateDirectory(dir);
-            Window settings = new SettingsWindow(new Settings(), s => {}).View;
+            var initial = new SettingsWindow(new Settings(), s => {});
+            initial.ShowUpdate(new UpdatePackage(ReleaseInfo.Current),"");
+            Window settings = initial.View;
             var setup = SaveView(settings, dir, "settings", (int)settings.Width, double.PositiveInfinity);
             Field<Expander>(settings, "Advanced").IsExpanded = true;
             SaveView(settings, dir, "advanced", (int)settings.Width, double.PositiveInfinity);
             settings.Close();
+            var notes = new WhatsNewWindow().View;
+            SaveView(notes,dir,"whats-new",(int)notes.Width,double.PositiveInfinity);
+            SaveView(notes,dir,"whats-new-compact",320,340);
+            notes.Close();
+            var stub = new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            var editor = new SettingsWindow(Responses(),s=>{},new SettingsClient(stub));
+            editor.ShowUpdate(new UpdatePackage(ReleaseInfo.Current),"");
+            var options = editor.View;
+            Click(options,"FetchModels");
+            PumpUntil(()=>Field<Grid>(options,"Picker").Visibility==Visibility.Visible);
+            SaveView(options,dir,"models",(int)options.Width,double.PositiveInfinity);
+            Click(options,"Back");
+            editor.ShowUpdate(PackageForTests(),"");
+            PumpUntil(()=>Field<Border>(options,"UpdateNotice").Visibility==Visibility.Visible);
+            SaveView(options,dir,"update",(int)options.Width,double.PositiveInfinity);
+            SaveView(options,dir,"settings-compact",320,370);
+            options.Close();
             var prompt = new QuestionWindow(new Bitmap(32, 24), (img, text, kept, web) => img.Dispose(),true);
             var entry = SaveView(prompt.View, dir, "input", (int)prompt.View.Width, prompt.View.Height);
             prompt.View.Close();
@@ -541,9 +560,9 @@ namespace HuaZhi
                 {
                     g.Clear(Color.White);
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                    g.DrawString("微积分    /    导数的应用", caption, Brushes.SlateGray, 44, 40);
+                    g.DrawString("打印设置    /    任务顺序", caption, Brushes.SlateGray, 44, 40);
                     g.DrawLine(Pens.LightGray, 47, 95, 842, 95);
-                    g.DrawString("若位置 s(t) = t²，求 t = 3 秒时的瞬时速度。", text, ink, 43, 127);
+                    g.DrawString("打印队列按 FIFO 规则处理任务。", text, ink, 43, 127);
                 }
                 using (var g = Graphics.FromImage(stage))
                 {

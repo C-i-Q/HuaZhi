@@ -32,7 +32,7 @@ namespace HuaZhi
                 UseCookies = false, AllowAutoRedirect = false, UseDefaultCredentials = false,
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
             }) { Timeout = Timeout.InfiniteTimeSpan };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("HuaZhi/1.1 (Windows; desktop search client)");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("HuaZhi/" + ReleaseInfo.Current + " (Windows; desktop search client)");
             client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("zh-CN,zh;q=0.9,en;q=0.6");
         }
 

@@ -31,8 +31,10 @@ namespace HuaZhi
             try
             {
                 Config().Edit(Service, "demo-vision", "Ctrl+Alt+Shift+F10", false, "").Save(path);
+                File.WriteAllText(Path.Combine(scratch,"last-version.txt"),ReleaseInfo.Current.ToString());
                 var baseline = File.ReadAllBytes(path);
-                using (var tray = new Tray(path))
+                var update = new CatalogStub { Reply=()=>ReleaseRedirect("v1.2.0") };
+                using (var tray = new Tray(path,update))
                 using (var process = Process.GetCurrentProcess())
                 using (var measure = new Forms.Timer { Interval = 2000 })
                 {
@@ -58,6 +60,10 @@ namespace HuaZhi
                     Forms.Application.Run(tray);
                     using (var other = new Hotkeys()) other.Apply("Ctrl+Alt+Shift+F10", delegate {});
                     Equal(true, elapsed.ElapsedMilliseconds >= 1900);
+                    Equal(1,update.Calls);
+                    Equal(null,update.Auth);
+                    Equal(System.Net.Http.HttpMethod.Head,update.Method);
+                    Equal(false,System.Linq.Enumerable.Any(AppDomain.CurrentDomain.GetAssemblies(),a=>a.GetName().Name=="PresentationFramework"));
                     Equal(true, System.Linq.Enumerable.SequenceEqual(baseline, File.ReadAllBytes(path)));
                 }
             }
@@ -71,7 +77,7 @@ namespace HuaZhi
             Forms.Application.SetCompatibleTextRenderingDefault(false);
             string path = Path.Combine(Path.GetTempPath(),"HuaZhi-" + Guid.NewGuid().ToString("N"),"settings.dat");
             bool shown = false, empty = false;
-            using (var tray = new Tray(path))
+            using (var tray = new Tray(path,new CatalogStub()))
             using (var guard = new Forms.Timer { Interval = 5000 })
             {
                 EventHandler ready = null;
@@ -95,7 +101,54 @@ namespace HuaZhi
             }
             Equal(true,shown && empty);
             Equal(false,File.Exists(path));
+            Equal(false,File.Exists(Path.Combine(Path.GetDirectoryName(path),"last-version.txt")));
             Console.WriteLine("First run: blank fields visible, thinking off, closing created no profile.");
+        }
+
+        static void upgrade()
+        {
+            Forms.Application.EnableVisualStyles();
+            string dir = Path.Combine(Path.GetTempPath(),"HuaZhi-"+Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir,"settings.dat");
+            try
+            {
+                Config().Edit(Service,"demo-vision","Ctrl+Alt+Shift+F10",false,"").Save(path);
+                var before=File.ReadAllBytes(path);
+                for (int i=0;i<2;i++)
+                {
+                    bool shown=false, started=false;
+                    // A terminated WinForms/WPF message loop must not be reused for the next launch.
+                    var thread = new System.Threading.Thread(() => {
+                        using (var tray = new Tray(path,new CatalogStub()))
+                        using (var guard = new Forms.Timer { Interval=5000 })
+                        {
+                            EventHandler ready = null;
+                            ready = delegate {
+                                Forms.Application.Idle -= ready;
+                                started = true;
+                                var notes = (WhatsNewWindow)typeof(Tray).GetField("notes",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(tray);
+                                shown = notes != null && notes.View.IsVisible;
+                                if (shown) Click(notes.View,"GotIt");
+                                tray.ExitThread();
+                            };
+                            Forms.Application.Idle += ready;
+                            guard.Tick += delegate { tray.ExitThread(); };
+                            guard.Start();
+                            try { Forms.Application.Run(tray); }
+                            finally { Forms.Application.Idle -= ready; }
+                        }
+                    });
+                    thread.SetApartmentState(System.Threading.ApartmentState.STA);
+                    thread.IsBackground=true;
+                    thread.Start();
+                    Equal(true,thread.Join(9000));
+                    Equal(true,started);
+                    Equal(i==0,shown);
+                    Equal(true,System.Linq.Enumerable.SequenceEqual(before,File.ReadAllBytes(path)));
+                }
+                Console.WriteLine("Upgrade: notes shown once; settings untouched on both launches.");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
         }
 
         // Synthetic surfaces only. Neither rendering nor cursor tests call the capture entry point.
@@ -250,6 +303,7 @@ namespace HuaZhi
                 }
                 finally { answer.View.Close(); }
             }
+            CheckSettingsActions();
             var editor = new SettingsWindow(new Settings(), s => {});
             editor.ShowNear(null);
             try
@@ -266,6 +320,45 @@ namespace HuaZhi
                 Equal(true, work.Contains(actual));
             }
             finally { editor.View.Close(); }
+        }
+
+        static void CheckSettingsActions()
+        {
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            bool saved=false;
+            var editor=new SettingsWindow(Config(),s=>saved=true,new SettingsClient(stub));
+            editor.ShowNear(null);
+            var w=editor.View;
+            try
+            {
+                var handle=new WindowInteropHelper(w).Handle;
+                Click(w,"Version");
+                PumpUntil(()=>w.OwnedWindows.Count==1);
+                Click(w.OwnedWindows[0],"GotIt");
+                PumpUntil(()=>w.OwnedWindows.Count==0);
+                Equal(0,stub.Calls);
+                var format=Field<ComboBox>(w,"Format");
+                format.Focus();
+                format.IsDropDownOpen=true;
+                PumpUntil(()=>((ComboBoxItem)format.Items[1]).IsVisible);
+                format.SelectedIndex=1;
+                format.IsDropDownOpen=false;
+                foreach (int key in new[] { 27,13 })
+                {
+                    Click(w,"FetchModels");
+                    var filter=Field<TextBox>(w,"Filter");
+                    PumpUntil(()=>filter.IsKeyboardFocused);
+                    filter.Text="mini";
+                    PostMessage(handle,0x100,(IntPtr)key,(IntPtr)1);
+                    PostMessage(handle,0x101,(IntPtr)key,(IntPtr)1);
+                    PumpUntil(()=>!Field<System.Windows.Controls.Grid>(w,"Picker").IsVisible);
+                    Equal(true,w.IsVisible);
+                    Equal(false,saved);
+                    Equal(key==13 ? "demo-vision-mini" : "",Field<TextBox>(w,"Model").Text);
+                }
+                Console.WriteLine("Settings: notes, format dropdown, filter focus, Esc and Enter verified.");
+            }
+            finally { w.Close(); }
         }
 
         static Rectangle WindowBounds(System.Windows.Window view)

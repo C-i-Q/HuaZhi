@@ -168,7 +168,7 @@ namespace HuaZhi
         }
     }
 
-    sealed class SettingsWindow : PanelWindow
+    sealed partial class SettingsWindow : PanelWindow
     {
         readonly TextBox address, model, shortcut;
         readonly PasswordBox password;
@@ -176,7 +176,7 @@ namespace HuaZhi
         readonly Settings original;
         readonly Action<Settings> apply;
 
-        public SettingsWindow(Settings options, Action<Settings> save) : base("Settings")
+        public SettingsWindow(Settings options, Action<Settings> save, SettingsClient client = null, Action exitForUpdate = null) : base("Settings")
         {
             original = options;
             apply = save;
@@ -190,19 +190,21 @@ namespace HuaZhi
             think.IsChecked = options.Thinking;
             smartSearch.IsChecked = options.SmartSearch;
             if (options.Configured) ButtonNamed("Save").Content = "保存设置";
+            SetupActions(client,exitForUpdate);
             address.TextChanged += delegate {
+                InvalidateModels();
                 password.Clear();
+                model.Clear();
                 if (!SameService) think.IsChecked = false;
                 Refresh();
             };
-            model.TextChanged += delegate { Refresh(); };
-            password.PasswordChanged += delegate { Refresh(); };
+            model.TextChanged += delegate { Error(""); Refresh(); };
+            password.PasswordChanged += delegate { InvalidateModels(); Refresh(); };
             shortcut.TextChanged += delegate { DrawKeys(); };
             think.Checked += delegate { Refresh(); };
             think.Unchecked += delegate { Refresh(); };
             smartSearch.Checked += delegate { Refresh(); };
             smartSearch.Unchecked += delegate { Refresh(); };
-            View.Closed += delegate { password.Clear(); };
             View.SizeChanged += delegate { FitWorkArea(); };
             View.LocationChanged += delegate { if (Mouse.LeftButton == MouseButtonState.Released) FitWorkArea(); };
             View.DpiChanged += delegate { View.Dispatcher.BeginInvoke(new Action(FitWorkArea)); };
@@ -236,7 +238,7 @@ namespace HuaZhi
         {
             bool retain = SameService;
             Hint("AddressHint", address.Text.Length == 0, original.Configured ? "已配置，留空沿用" : "https://api.example.com/v1");
-            Hint("ModelHint", model.Text.Length == 0, retain ? "已配置，留空沿用" : "输入支持图片的模型 ID");
+            Hint("ModelHint", model.Text.Length == 0, retain ? "已配置，留空沿用" : "输入或选择支持图片的模型 ID");
             using (var value = password.SecurePassword)
                 Hint("KeyHint", value.Length == 0, retain && original.ResolveKey().Length > 0 ? "已配置，留空沿用" : "输入你的 API 密钥");
             Get<TextBlock>("ModeHint").Text = smartSearch.IsChecked == true ?
@@ -276,12 +278,13 @@ namespace HuaZhi
 
         void Save()
         {
+            if (Installing || (lookup.Busy && !fetching)) return;
             Settings edited;
             try
             {
-                string service = string.IsNullOrWhiteSpace(address.Text) ? original.Address : address.Text;
                 string id = SameService && string.IsNullOrWhiteSpace(model.Text) ? original.Model : model.Text;
-                edited = original.Edit(service, id, shortcut.Text, think.IsChecked == true, password.Password, smartSearch.IsChecked == true);
+                edited = original.Edit(ServiceAddress, id, shortcut.Text, think.IsChecked == true, password.Password,
+                    smartSearch.IsChecked == true, (ApiFormat)Get<ComboBox>("Format").SelectedIndex);
             }
             catch (ArgumentException e) { Error(e.Message); return; }
             try { apply(edited); }

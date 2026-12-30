@@ -1,0 +1,232 @@
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace HuaZhi
+{
+    static partial class Checks
+    {
+        const string ModelData = "{\"data\":[{\"id\":\"demo-text\"},{\"id\":\"demo-vision\"},{\"id\":\"demo-vision-mini\"}]}";
+
+        static void Click(Window view,string name)
+        {
+            Field<Button>(view,name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        static void TestFirstSetupListsFiltersAndSavesSelectedProtocol()
+        {
+            Settings saved = null;
+            var stub = new CatalogStub { Reply = () => JsonResult(ModelData) };
+            var w = new SettingsWindow(new Settings(),s=>saved=s,new SettingsClient(stub)).View;
+            var format = Field<ComboBox>(w,"Format");
+            var model = Field<TextBox>(w,"Model");
+            Equal(2,format.Items.Count);
+            Equal(0,format.SelectedIndex);
+            format.SelectedIndex = 1;
+            Field<TextBox>(w,"Address").Text = Service;
+            Click(w,"FetchModels");
+            Equal(0,stub.Calls);
+            Field<PasswordBox>(w,"Password").Password = Fake;
+            Equal(0,stub.Calls);
+            Click(w,"FetchModels");
+            var picker = Field<Grid>(w,"Picker");
+            PumpUntil(()=>picker.Visibility == Visibility.Visible);
+            Equal(1,stub.Calls);
+            Equal(Service+"/models",stub.Destination.AbsoluteUri);
+            var list = Field<ListBox>(w,"ModelList");
+            var filter = Field<TextBox>(w,"Filter");
+            Equal(3,list.Items.Count);
+            filter.Text = "missing";
+            Equal(0,list.Items.Count);
+            Equal(false,Field<Button>(w,"Pick").IsEnabled);
+            filter.Text = "VISION";
+            Equal(2,list.Items.Count);
+            list.SelectedIndex = 1;
+            var root = Layout(w,320,340);
+            Equal(true,list.ActualHeight >= 50);
+            Equal(true,Field<Button>(w,"Pick").TranslatePoint(new Point(),root).Y < 310);
+            Equal("",model.Text);
+            Click(w,"Pick");
+            Equal("demo-vision-mini",model.Text);
+            Equal(null,saved);
+            Equal(Visibility.Collapsed,picker.Visibility);
+            Click(w,"Save");
+            Equal(ApiFormat.Responses,saved.Format);
+            Equal("demo-vision-mini",saved.Model);
+            var http = new EndpointStub { Reply = n => StreamResult(ResponseDelta("ok")+ResponseEnd) };
+            using (var chat = new Chat(http)) Equal("ok",Send(chat,saved,new Conversation(SampleUri),"q",s=>{}));
+            Equal(Service+"/responses",http.Address);
+            var reopened = new SettingsWindow(saved,s=>{}).View;
+            Equal(1,Field<ComboBox>(reopened,"Format").SelectedIndex);
+            Equal("",Field<TextBox>(reopened,"Model").Text);
+            reopened.Close();
+        }
+
+        static void TestListingUsesSavedServiceOrExplicitReplacementAndAllowsTyping()
+        {
+            Settings saved = null;
+            var stub = new CatalogStub { Reply = () => JsonResult(ModelData) };
+            var w = new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub)).View;
+            Click(w,"FetchModels");
+            PumpUntil(()=>Field<Grid>(w,"Picker").Visibility == Visibility.Visible);
+            Equal("Bearer "+Fake,stub.Auth.ToString());
+            Click(w,"Back");
+            Equal("",Field<TextBox>(w,"Model").Text);
+            Equal("",Field<PasswordBox>(w,"Password").Password);
+            Field<TextBox>(w,"Address").Text="https://new.invalid/v1";
+            Click(w,"FetchModels");
+            Equal(1,stub.Calls);
+            Field<PasswordBox>(w,"Password").Password="replacement";
+            stub.Reply = () => JsonResult(Fake,HttpStatusCode.NotFound);
+            Click(w,"FetchModels");
+            PumpUntil(()=>Field<Button>(w,"FetchModels").IsEnabled);
+            Equal("Bearer replacement",stub.Auth.ToString());
+            Equal("https://new.invalid/v1/models",stub.Destination.AbsoluteUri);
+            var error = Field<TextBlock>(w,"Error");
+            Equal(Visibility.Visible,error.Visibility);
+            Equal(false,error.Text.Contains(Fake));
+            Field<TextBox>(w,"Model").Text="typed-id";
+            Click(w,"Save");
+            Equal("typed-id",saved.Model);
+            Equal(ApiFormat.ChatCompletions,saved.Format);
+        }
+
+        static void TestChangingCredentialsOrClosingCancelsModelLookup()
+        {
+            foreach (var change in new[] { "address", "key", "close" })
+            {
+                var pending = new PendingRead();
+                var stub = new CatalogStub { Reply = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(pending) } };
+                var w = new SettingsWindow(Config(),s=>{},new SettingsClient(stub)).View;
+                Click(w,"FetchModels");
+                PumpUntil(()=>pending.Started.IsSet);
+                Equal(false,Field<Button>(w,"CheckUpdate").IsEnabled);
+                if (change == "address") Field<TextBox>(w,"Address").Text="https://new.invalid/v1";
+                else if (change == "key") Field<PasswordBox>(w,"Password").Password="replacement";
+                else w.Close();
+                PumpUntil(()=>pending.Released);
+                Equal(Visibility.Collapsed,Field<Grid>(w,"Picker").Visibility);
+                if (change != "close")
+                {
+                    Equal(true,Field<Button>(w,"CheckUpdate").IsEnabled);
+                    w.Close();
+                }
+            }
+        }
+
+        static void TestUpdateNotesOnlyOnceForExistingProfiles()
+        {
+            string dir = Path.Combine(Path.GetTempPath(),"HuaZhi-"+Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir,"settings.dat");
+            string seen = Path.Combine(dir,"last-version.txt");
+            try
+            {
+                Equal(false,ReleaseInfo.RecordVersion(path));
+                Equal(false,File.Exists(seen));
+                Config().Save(path);
+                var before = File.ReadAllBytes(path);
+                Equal(true,ReleaseInfo.RecordVersion(path));
+                Equal("1.2.0",File.ReadAllText(seen));
+                Equal(false,ReleaseInfo.RecordVersion(path));
+                File.WriteAllText(seen,"1.1.0");
+                Equal(true,ReleaseInfo.RecordVersion(path));
+                Equal(false,ReleaseInfo.RecordVersion(path));
+                File.WriteAllText(seen,"1.10.0");
+                Equal(false,ReleaseInfo.RecordVersion(path));
+                Equal("1.10.0",File.ReadAllText(seen));
+                Equal(true,System.Linq.Enumerable.SequenceEqual(before,File.ReadAllBytes(path)));
+                File.Delete(seen);
+                Directory.CreateDirectory(seen);
+                Equal(false,ReleaseInfo.RecordVersion(path));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
+        }
+
+        static void TestNarrowSettingsTitleFitsVersionAndUpdateAction()
+        {
+            var w = new SettingsWindow(new Settings(),s=>{}).View;
+            var root = Layout(w,320,340);
+            var version = Field<Button>(w,"Version");
+            var check = Field<Button>(w,"CheckUpdate");
+            Equal(true,version.TranslatePoint(new Point(version.ActualWidth,0),root).X <= check.TranslatePoint(new Point(),root).X);
+            var format = Field<ComboBox>(w,"Format");
+            Equal(true,format.ActualWidth>=140);
+            w.Close();
+        }
+
+        static void TestReleaseNotesFitAndClose()
+        {
+            var w = new WhatsNewWindow().View;
+            bool closed = false;
+            w.Closed += delegate { closed = true; };
+            var root = Layout(w,320,340);
+            Equal(true,Field<TextBlock>(w,"ReleaseTitle").Text.Contains("1.2.0"));
+            var title=Field<TextBlock>(w,"ReleaseTitle");
+            var art=Field<Viewbox>(w,"ReleaseArt");
+            Equal(true,art!=null && title.TranslatePoint(new Point(title.ActualWidth,0),root).X+6 <= art.TranslatePoint(new Point(),root).X);
+            Equal(true,Field<Button>(w,"GotIt").TranslatePoint(new Point(),root).Y < 310);
+            Click(w,"GotIt");
+            Equal(true,closed);
+        }
+
+        static void TestUpdateCheckAlwaysLeavesChoiceToUser()
+        {
+            var stub = new CatalogStub { Reply = () => JsonResult("invalid package") };
+            var panel = new SettingsWindow(Config(),s=>{},new SettingsClient(stub));
+            var w = panel.View;
+            var release = Field<Button>(w,"Release");
+            var message = Field<TextBlock>(w,"UpdateStatus");
+            Equal("v1.2.0",Field<Button>(w,"Version").Content);
+            Equal(0,stub.Calls);
+            panel.ShowUpdate(PackageForTests(),"");
+            Equal(true,message.Text.Contains("1.10.0"));
+            Equal("立即更新",release.Content);
+            Equal(Visibility.Visible,release.Visibility);
+            Click(w,"DismissUpdate");
+            Equal(0,stub.Calls);
+            Equal(Visibility.Collapsed,Field<Border>(w,"UpdateNotice").Visibility);
+            Click(w,"CheckUpdate");
+            Equal(0,stub.Calls);
+            Click(w,"Release");
+            PumpUntil(()=>Field<Button>(w,"CheckUpdate").IsEnabled);
+            Equal(1,stub.Calls);
+            Equal(false,stub.HasBody || stub.Auth!=null);
+            Equal(true,w.IsEnabled);
+            Equal(Visibility.Visible,Field<Border>(w,"UpdateNotice").Visibility);
+            panel.ShowUpdate(new UpdatePackage(ReleaseInfo.Current),"");
+            Equal(Visibility.Collapsed,release.Visibility);
+            Equal(true,message.Text.Contains("最新"));
+            panel.ShowUpdate(null,"暂时无法检查更新 (403)。");
+            Equal(false,message.Text.Contains("最新"));
+            Equal(Visibility.Collapsed,release.Visibility);
+            Equal(1,stub.Calls);
+            w.Close();
+        }
+
+        static void TestUpdateProtectsUnsavedChangesAndAllowsCancel()
+        {
+            var pending = new PendingRead();
+            var stub = new CatalogStub { Reply = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(pending) } };
+            var panel = new SettingsWindow(Config(),s=>{},new SettingsClient(stub));
+            var w = panel.View;
+            panel.ShowUpdate(PackageForTests(),"");
+            var model = Field<TextBox>(w,"Model");
+            model.Text="unsaved";
+            Click(w,"Release");
+            Equal(0,stub.Calls);
+            Equal("unsaved",model.Text);
+            model.Clear();
+            Click(w,"Release");
+            PumpUntil(()=>pending.Started.IsSet);
+            Equal(false,Field<Button>(w,"Save").IsEnabled);
+            Click(w,"DismissUpdate");
+            PumpUntil(()=>pending.Released);
+            Equal(true,Field<Button>(w,"Save").IsEnabled);
+            Equal(1,stub.Calls);
+            w.Close();
+        }
+    }
+}

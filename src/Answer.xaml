@@ -32,7 +32,7 @@
                     <FlowDocument PagePadding="0" FontFamily="Microsoft YaHei UI" FontSize="15" LineHeight="26" TextAlignment="Left"/>
                 </RichTextBox>
                 <StackPanel x:Name="Reading" VerticalAlignment="Center" IsHitTestVisible="False" Margin="0,0,12,0">
-                    <ContentControl Content="" ContentTemplate="{StaticResource Curve}" Width="120" Height="72" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <ContentControl Content="Aa" ContentTemplate="{StaticResource WordSelection}" Width="120" Height="72" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                     <TextBlock x:Name="Waiting" Text="正在读图…" Style="{StaticResource Hint}" Margin="0,7,0,0" TextAlignment="Center"/>
                 </StackPanel>
             </Grid>

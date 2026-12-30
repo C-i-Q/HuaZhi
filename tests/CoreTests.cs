@@ -50,8 +50,10 @@ namespace HuaZhi
                     File.WriteAllBytes(path,ProtectedData.Protect(buf.ToArray(),null,DataProtectionScope.CurrentUser));
                 }
                 var loaded = Settings.Load(path);
+                Equal(ApiFormat.ChatCompletions,loaded.Format);
                 Equal(false,loaded.SmartSearch);
                 Equal(Fake,loaded.ResolveKey());
+                Equal(Fake,loaded.ListingKey(Service,""));
                 Equal(true,loaded.Thinking);
                 Equal("personal-model",loaded.Model);
                 Equal("Ctrl + Alt + Q",loaded.Hotkey);
@@ -69,6 +71,51 @@ namespace HuaZhi
                 Environment.SetEnvironmentVariable(variable,null);
                 if (Directory.Exists(dir)) Directory.Delete(dir,true);
             }
+        }
+
+        static void TestFormatRoundTrip()
+        {
+            string dir = Path.Combine(Path.GetTempPath(),"HuaZhi-" + Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir,"settings.dat");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                using (var buf = new MemoryStream())
+                using (var w = new BinaryWriter(buf,Encoding.UTF8))
+                {
+                    w.Write(2); w.Write(Service); w.Write("vision"); w.Write("Ctrl + Alt + Q");
+                    w.Write(false); w.Write(""); w.Write(Fake); w.Write(true); w.Flush();
+                    File.WriteAllBytes(path,ProtectedData.Protect(buf.ToArray(),null,DataProtectionScope.CurrentUser));
+                }
+                var loaded = Settings.Load(path);
+                Equal(ApiFormat.ChatCompletions,loaded.Format);
+                Equal(Service + "/chat/completions",loaded.Endpoint.AbsoluteUri);
+                loaded.Edit(Service,loaded.Model,loaded.Hotkey,true,"",format:ApiFormat.Responses).Save(path);
+                var saved = Settings.Load(path);
+                Equal(ApiFormat.Responses,saved.Format);
+                Equal(Service + "/responses",saved.Endpoint.AbsoluteUri);
+                Equal(true,saved.SmartSearch);
+                Equal(true,saved.Thinking);
+                Equal("Ctrl + Alt + Q",saved.Hotkey);
+                Equal(Fake,saved.ResolveKey());
+                Equal(ApiFormat.Responses,saved.Edit(Service,"other",saved.Hotkey,false,"").Format);
+                Equal(Service + "/chat/completions",saved.Edit(Service,"other",saved.Hotkey,false,"",format:ApiFormat.ChatCompletions).Endpoint.AbsoluteUri);
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
+        }
+
+        static void TestModelListingNeedsAddressAndKeyButNoModel()
+        {
+            var fresh = new Settings();
+            Equal(Fake,fresh.ListingKey(Service,Fake));
+            Throws<ArgumentException>(() => fresh.ListingKey(Service,""));
+            Throws<ArgumentException>(() => fresh.ListingKey("http://host/v1",Fake));
+            Throws<ArgumentException>(() => fresh.ListingKey(Service,"a\nb"));
+            var previous = Config();
+            Equal(Fake,previous.ListingKey("https://API.example.invalid:443/v1/",""));
+            Equal("new-key",previous.ListingKey(Service,"new-key"));
+            Throws<ArgumentException>(() => previous.ListingKey(Service+"/other",""));
+            Throws<ArgumentException>(() => previous.ListingKey("https://other.invalid/v1",""));
         }
 
         static void TestSmartSearchPreferenceStaysInLocalProfile()

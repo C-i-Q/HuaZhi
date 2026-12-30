@@ -56,7 +56,7 @@ namespace HuaZhi
             using (var chat = new Chat(http,feed))
             {
                 string answer = chat.SendAsync(Config(),new Conversation(SampleUri),Conversation.Intro,emitted.Add,CancellationToken.None,turn).GetAwaiter().GetResult();
-                Equal("导数是变化率。",answer);
+                Equal("FIFO 指先进先出。",answer);
                 Equal(2,emitted.Count);
                 Equal(1,http.Calls);
                 Equal(0,feed.Calls);
@@ -73,7 +73,7 @@ namespace HuaZhi
                 foreach (var q in new[] { "什么是物联网？", "解释一下互联网协议", "电脑不能联网是什么意思" })
                 {
                     string text = chat.SendAsync(Config(),new Conversation(SampleUri),q,s=>{},CancellationToken.None,new SearchTurn(true)).GetAwaiter().GetResult();
-                    Equal("导数是变化率。",text);
+                    Equal("FIFO 指先进先出。",text);
                 }
                 Equal(0,feed.Calls);
             }

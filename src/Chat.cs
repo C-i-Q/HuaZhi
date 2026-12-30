@@ -36,13 +36,15 @@ namespace HuaZhi
             }
         }
 
-        public List<object> Messages(string question, string rules = "")
+        public List<object> Messages(ApiFormat format, string question, string rules = "")
         {
+            bool responses = format == ApiFormat.Responses;
             var messages = new List<object> {
                 new { role = "system", content = Prompt + rules },
                 new { role = "user", content = new object[] {
-                    new { type = "text", text = firstQuestion ?? question },
-                    new { type = "image_url", image_url = new { url = image } }
+                    new { type = responses ? "input_text" : "text", text = firstQuestion ?? question },
+                    responses ? (object)new { type = "input_image", image_url = image }
+                              : new { type = "image_url", image_url = new { url = image } }
                 }}
             };
             if (first != null)
@@ -83,7 +85,8 @@ namespace HuaZhi
     {
         readonly HttpClient client;
         readonly WebSearch search;
-        readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
+        // A cancelled chat can still be releasing its connection when the settings window opens.
+        internal static readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
 
         public Chat() : this(new HttpClientHandler {
             AllowAutoRedirect = false, UseCookies = false,
@@ -101,7 +104,7 @@ namespace HuaZhi
         public async Task<string> SendAsync(Settings settings, Conversation conversation, string question,
                                             Action<string> chunk, CancellationToken stop, SearchTurn turn = null)
         {
-            await gate.WaitAsync(stop).ConfigureAwait(false);
+            await Gate.WaitAsync(stop).ConfigureAwait(false);
             try
             {
                 using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop))
@@ -123,7 +126,7 @@ namespace HuaZhi
                     }
                 }
             }
-            finally { gate.Release(); }
+            finally { Gate.Release(); }
         }
 
         async Task<string> AnswerAsync(Settings settings, Conversation conversation, string question,
@@ -131,9 +134,9 @@ namespace HuaZhi
         {
             string instructions = turn.Instructions(question);
             if (instructions == "")
-                return await RequestAsync(settings,conversation.Messages(question),chunk,ct).ConfigureAwait(false);
+                return await RequestAsync(settings,conversation.Messages(settings.Format,question),chunk,ct).ConfigureAwait(false);
 
-            string first = await RequestAsync(settings,conversation.Messages(question,instructions),
+            string first = await RequestAsync(settings,conversation.Messages(settings.Format,question,instructions),
                 part => turn.Accept(part,chunk),ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (!turn.WantsSearch(first,chunk)) return first;
@@ -142,7 +145,7 @@ namespace HuaZhi
             ct.ThrowIfCancellationRequested();
             turn.Sources.AddRange(results);
             turn.Report("正在核对来源…");
-            var messages = conversation.Messages(question,turn.SummaryRules());
+            var messages = conversation.Messages(settings.Format,question,turn.SummaryRules());
             messages.Add(new { role = "user", content = turn.Evidence() });
             var final = new SearchTurn(false);
             string answer = await RequestAsync(settings,messages,part => final.Accept(part,chunk),ct).ConfigureAwait(false);
@@ -155,13 +158,21 @@ namespace HuaZhi
         {
             string key = settings.ResolveKey();
             if (string.IsNullOrEmpty(key)) throw new ChatError("没有可用密钥，请打开设置。");
-            var payload = new Dictionary<string, object> {
-                { "model", settings.Model }, { "stream", true }, { "messages", messages }
-            };
-            if (settings.Thinking)
+            var payload = new Dictionary<string, object> { { "model", settings.Model }, { "stream", true } };
+            if (settings.Format == ApiFormat.Responses)
             {
-                payload["thinking"] = new { type = "enabled" };
-                payload["reasoning_effort"] = "high";
+                payload["input"] = messages;
+                payload["store"] = false;
+                if (settings.Thinking) payload["reasoning"] = new { effort = "high" };
+            }
+            else
+            {
+                payload["messages"] = messages;
+                if (settings.Thinking)
+                {
+                    payload["thinking"] = new { type = "enabled" };
+                    payload["reasoning_effort"] = "high";
+                }
             }
             var json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
             string body = json.Serialize(payload);
@@ -185,7 +196,7 @@ namespace HuaZhi
                             using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
                             using (var reader = new StreamReader(stream, Encoding.UTF8))
                             {
-                                return await ReadAnswer(reader, chunk, ct).ConfigureAwait(false);
+                                return await ReadAnswer(reader, settings.Format, chunk, ct).ConfigureAwait(false);
                             }
                         }
                         if (attempt != 0 || (code != 429 && code != 502 && code != 503 && code != 504)) throw ChatError.Http(code);
@@ -198,6 +209,14 @@ namespace HuaZhi
         sealed class Frame
         {
             public Choice[] choices { get; set; }
+            public object error { get; set; }
+            public string type { get; set; }
+            public object delta { get; set; }
+            public ResponseStatus response { get; set; }
+        }
+        sealed class ResponseStatus
+        {
+            public string status { get; set; }
             public object error { get; set; }
         }
         sealed class Choice
@@ -232,7 +251,7 @@ namespace HuaZhi
             }
         }
 
-        static async Task<string> ReadAnswer(StreamReader reader, Action<string> chunk, CancellationToken ct)
+        static async Task<string> ReadAnswer(StreamReader reader, ApiFormat format, Action<string> chunk, CancellationToken ct)
         {
             var json = new JavaScriptSerializer { MaxJsonLength = EventLimit };
             var output = new StringBuilder();
@@ -242,20 +261,39 @@ namespace HuaZhi
                 string data = await ReadEvent(reader, ct).ConfigureAwait(false);
                 if (data == null) break;
                 if (data.Length == 0) continue;
-                if (data == "[DONE]") { finished = true; break; }
+                if (data == "[DONE]") { finished = format == ApiFormat.ChatCompletions; break; }
                 Frame frame = json.Deserialize<Frame>(data);
                 if (frame == null || frame.error != null) throw new ChatError("服务端中止了解读，请稍后重试。");
-                if (frame.choices == null || frame.choices.Length == 0) continue;
-                Choice choice = frame.choices[0];
-                string text = choice.delta == null ? null : choice.delta.content;
+                string text;
+                if (format == ApiFormat.Responses)
+                {
+                    // Only deltas carry new text. Done and completed events may repeat the full answer.
+                    if (frame.type == "response.completed")
+                    {
+                        finished = frame.response == null || (frame.response.error == null &&
+                            (frame.response.status == null || frame.response.status == "completed"));
+                        break;
+                    }
+                    if (frame.type == "response.incomplete") throw new ChatError("回答被截断，请重试或缩小选区。");
+                    if (frame.type == "error" || frame.type == "response.failed" || frame.type == "response.cancelled")
+                        throw new ChatError("服务端中止了解读，请稍后重试。");
+                    if (frame.type != "response.output_text.delta" && frame.type != "response.refusal.delta") continue;
+                    text = frame.delta as string;
+                }
+                else
+                {
+                    if (frame.choices == null || frame.choices.Length == 0) continue;
+                    Choice choice = frame.choices[0];
+                    text = choice.delta == null ? null : choice.delta.content;
+                    if (choice.finish_reason == "stop") finished = true;
+                    else if (!string.IsNullOrEmpty(choice.finish_reason)) throw new ChatError("回答被截断，请重试或缩小选区。");
+                }
                 if (!string.IsNullOrEmpty(text))
                 {
                     if (text.Length + output.Length > 40000) throw new ChatError("回答过长，请缩小选区或问题范围。");
                     output.Append(text);
                     chunk(text);
                 }
-                if (choice.finish_reason == "stop") finished = true;
-                else if (!string.IsNullOrEmpty(choice.finish_reason)) throw new ChatError("回答被截断，请重试或缩小选区。");
             }
             if (!finished) throw new ChatError("连接提前断开，回答可能不完整。请重试。");
             if (string.IsNullOrWhiteSpace(output.ToString())) throw new ChatError("未收到回答，请检查模型是否支持图片。");

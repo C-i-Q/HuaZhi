@@ -4,7 +4,7 @@ Set-Location -LiteralPath $PSScriptRoot
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $csc = Join-Path $fx 'csc.exe'
 $flags = @('/nologo','/noconfig','/codepage:65001','/langversion:5','/platform:x64','/optimize+','/warnaserror+')
-foreach ($name in 'System','System.Core','System.Drawing','System.Windows.Forms','System.Security','System.Net.Http','System.Web.Extensions','System.Xml','System.Xaml') {
+foreach ($name in 'System','System.Core','System.Drawing','System.Windows.Forms','System.Security','System.Net.Http','System.IO.Compression','System.Web.Extensions','System.Xml','System.Xaml') {
     $flags += "/reference:$fx\$name.dll"
 }
 foreach ($name in 'WindowsBase','PresentationCore','PresentationFramework','WindowsFormsIntegration') {
@@ -47,8 +47,17 @@ if ($Test -or $Live -or $Concepts -or $Terms -or $Web -or $Preview -or $WindowTe
         if ($LASTEXITCODE) { throw 'Tray startup check failed.' }
         & .\bin\Checks.exe fresh
         if ($LASTEXITCODE) { throw 'First run check failed.' }
+        & .\bin\Checks.exe upgrade
+        if ($LASTEXITCODE) { throw 'Upgrade check failed.' }
         & .\bin\Checks.exe windows
         if ($LASTEXITCODE) { throw 'Native window check failed.' }
+        foreach ($v in 'initial','next') {
+            New-Item -ItemType Directory -Force "bin\update-test\$v" | Out-Null
+            & $csc @flags /target:exe "/define:UPDATE_FIXTURE,$v" "/out:bin/update-test/$v/HuaZhi.exe" .\src\UpdateInstaller.cs .\tests\UpdateFixture.cs
+            if ($LASTEXITCODE) { throw 'Update fixture compilation failed.' }
+        }
+        & .\bin\Checks.exe updating
+        if ($LASTEXITCODE) { throw 'In-place upgrade and rollback check failed.' }
     }
     if ($Preview) {
         & .\bin\Checks.exe preview $Preview

@@ -5,6 +5,8 @@ using System.Text;
 
 namespace HuaZhi
 {
+    enum ApiFormat { ChatCompletions, Responses }
+
     sealed class Settings
     {
         public static readonly string PathName = Path.Combine(Environment.GetFolderPath(
@@ -15,8 +17,9 @@ namespace HuaZhi
         public string Hotkey { get; private set; }
         public bool Thinking { get; private set; }
         public bool SmartSearch { get; private set; }
+        public ApiFormat Format { get; private set; }
         string variable, secret;
-        public Uri Endpoint { get { return new Uri(Address + "/chat/completions"); } }
+        public Uri Endpoint { get { return new Uri(Address + (Format == ApiFormat.Responses ? "/responses" : "/chat/completions")); } }
         public bool Configured { get { return Address.Length != 0 && Model.Length != 0 && (secret.Length != 0 || variable.Length != 0); } }
 
         public Settings()
@@ -44,29 +47,46 @@ namespace HuaZhi
             return uri.AbsoluteUri.TrimEnd('/');
         }
 
-        public Settings Edit(string address, string model, string hotkey, bool thinking, string input, bool? smartSearch = null)
+        // Model discovery is also available before a model or a valid hotkey has been selected.
+        public string ListingKey(string address, string input)
+        {
+            string normalized = NormalizeAddress(address);
+            string key = input.Trim();
+            if (key.Length == 0 && normalized == Address && Configured) key = ResolveKey();
+            ValidateConnection(normalized, "", key);
+            return key;
+        }
+
+        public Settings Edit(string address, string model, string hotkey, bool thinking, string input,
+                             bool? smartSearch = null, ApiFormat? format = null)
         {
             string normalized = NormalizeAddress(address);
             string key = input.Trim();
             bool keep = key.Length == 0 && normalized == Address && Configured;
             var changed = Create(normalized, model, hotkey, thinking, keep ? variable : "", keep ? secret : key);
             changed.SmartSearch = smartSearch ?? SmartSearch;
+            changed.Format = format ?? Format;
             if (changed.ResolveKey().Length == 0) throw new ArgumentException("原密钥不可用，请重新填写 API 密钥。");
             return changed;
         }
 
-        static Settings Create(string address, string model, string hotkey, bool thinking, string binding, string key)
+        internal static void ValidateConnection(string address, string binding, string key)
         {
             if (address == "") throw new ArgumentException("请填写 HTTPS 接口地址，不含账号、参数或锚点。");
-            model = model.Trim();
-            if (model.Length == 0 || model.Length > 200 || model.IndexOfAny(new[] { '\r', '\n' }) >= 0)
-                throw new ArgumentException("请填写有效的模型 ID。");
             if (binding.Length != 0 && (key.Length != 0 || binding.Length > 128 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(binding, @"\A[A-Za-z_][A-Za-z0-9_]*_API_KEY\z")))
                 throw new InvalidDataException();
             if (binding == "" && key.Length == 0) throw new ArgumentException("请填写此接口的 API 密钥。");
             if (key.Length > 8192 || key.IndexOfAny(new[] { '\r', '\n', ' ', '\t' }) >= 0)
                 throw new ArgumentException("请检查密钥是否完整、有无多余空格。");
+        }
+
+        static Settings Create(string address, string model, string hotkey, bool thinking, string binding, string key)
+        {
+            ValidateConnection(address,binding,key);
+            model = model.Trim();
+            if (model.Length == 0 || model.Length > 200 || model.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+                throw new ArgumentException("请填写有效的模型 ID。");
             return new Settings { Address = address, Model = model, Hotkey = Shortcut.Parse(hotkey).ToString(),
                 Thinking = thinking, variable = binding, secret = key };
         }
@@ -77,10 +97,11 @@ namespace HuaZhi
             using (var ms = new MemoryStream())
             using (var writer = new BinaryWriter(ms, Encoding.UTF8))
             {
-                writer.Write(2);
+                writer.Write(3);
                 writer.Write(Address); writer.Write(Model); writer.Write(Hotkey);
                 writer.Write(Thinking); writer.Write(variable); writer.Write(secret);
                 writer.Write(SmartSearch);
+                writer.Write((byte)Format);
                 writer.Flush();
                 bytes = ProtectedData.Protect(ms.ToArray(), null, DataProtectionScope.CurrentUser);
             }
@@ -103,10 +124,15 @@ namespace HuaZhi
             using (var reader = new BinaryReader(new MemoryStream(bytes), Encoding.UTF8))
             {
                 int version = reader.ReadInt32();
-                if (version != 1 && version != 2) throw new InvalidDataException();
+                if (version < 1 || version > 3) throw new InvalidDataException();
                 var settings = Create(NormalizeAddress(reader.ReadString()), reader.ReadString(), reader.ReadString(),
                     reader.ReadBoolean(), reader.ReadString(), reader.ReadString());
-                settings.SmartSearch = version == 2 && reader.ReadBoolean();
+                settings.SmartSearch = version >= 2 && reader.ReadBoolean();
+                if (version >= 3)
+                {
+                    settings.Format = (ApiFormat)reader.ReadByte();
+                    if (!Enum.IsDefined(typeof(ApiFormat),settings.Format)) throw new InvalidDataException();
+                }
                 return settings;
             }
         }

@@ -219,7 +219,7 @@
         </Canvas>
     </Border>
 </DataTemplate>
-<DataTemplate x:Key="Curve">
+<DataTemplate x:Key="WordSelection">
     <Viewbox Stretch="Uniform" IsHitTestVisible="False">
         <Canvas Width="174" Height="103">
             <Canvas.Background>
@@ -229,12 +229,12 @@
                     </DrawingBrush.Drawing>
                 </DrawingBrush>
             </Canvas.Background>
-            <Path Stroke="#87BAB1" StrokeThickness="1.5" StrokeDashArray="2 2" Data="M0,61 C15,59 23,32 45,52 M135,36 C150,55 165,51 174,36"/>
-            <Rectangle Canvas.Left="45" Canvas.Top="15" Width="90" Height="60" RadiusX="13" RadiusY="13" Fill="#5BBDFAE3" Stroke="#299D89" StrokeDashArray="3 3" StrokeDashCap="Round"/>
-            <Path Data="M45,52 C72,80 87,40 101,29 C115,17 125,24 135,36" Stroke="#086B60" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <Path Data="M45,29 Q45,15 59,15 M121,15 Q135,15 135,29 M45,61 Q45,75 59,75 M121,75 Q135,75 135,61" Stroke="#086B60" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <Ellipse Canvas.Left="88" Canvas.Top="34" Width="8" Height="8" Fill="White" Stroke="#086B60" StrokeThickness="2"/>
-            <Path Data="M130,70 Q128,64 134,67 L153,78 Q157,81 151,82 L145,84 141,91 Q139,95 137,90 Z" Stroke="White" StrokeThickness="2" Fill="#133D3B" StrokeLineJoin="Round"/>
+            <Path Stroke="#AAD5C9" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                  Data="M19,20 H52 M62,20 H109 M119,20 H151 M10,50 H27 M145,50 H163 M19,80 H78 M88,80 H110"/>
+            <Rectangle Canvas.Left="36" Canvas.Top="27" Width="100" Height="46" RadiusX="12" RadiusY="12" Fill="#C5F5E6" Stroke="#41A491" StrokeDashArray="3 3" StrokeDashCap="Round"/>
+            <Path Data="M36,40 Q36,27 49,27 M123,27 Q136,27 136,40 M36,60 Q36,73 49,73 M123,73 Q136,73 136,60" Stroke="#086B60" StrokeThickness="2.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <TextBlock Canvas.Left="36" Canvas.Top="32" Width="100" TextAlignment="Center" Text="{Binding}" FontFamily="Segoe UI" FontSize="25" FontWeight="Bold" Foreground="#075E53"/>
+            <Path Data="M125,66 Q123,60 129,63 L150,74 Q155,77 148,78 L141,80 137,88 Q135,92 133,87 Z" Stroke="White" StrokeThickness="2" Fill="#133D3B" StrokeLineJoin="Round"/>
         </Canvas>
     </Viewbox>
 </DataTemplate>
