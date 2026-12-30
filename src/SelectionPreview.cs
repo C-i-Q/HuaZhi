@@ -1,0 +1,177 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace HuaZhi
+{
+    // One passive window per selection. Its bitmap is independent of the encoder's copy.
+    sealed class SelectionPreview : Form
+    {
+        readonly Bitmap display;
+        readonly int inset;
+        readonly Rectangle initial;
+        IntPtr companion;
+        Point grab;
+        bool dragging;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct NativeRect { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll")] static extern IntPtr BeginDeferWindowPos(int count);
+        [DllImport("user32.dll")] static extern IntPtr DeferWindowPos(IntPtr batch, IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+        [DllImport("user32.dll")] static extern bool EndDeferWindowPos(IntPtr batch);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point p, uint flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
+
+        public Rectangle ImageArea { get { return Rectangle.Inflate(Bounds, -inset, -inset); } }
+        protected override bool ShowWithoutActivation { get { return true; } }
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x08000000 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+                return cp;
+            }
+        }
+
+        public SelectionPreview(Bitmap cut, Rectangle area)
+        {
+            if (cut.Size != area.Size) throw new ArgumentException("预览只接受已裁剪的选区。");
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Cursor = Cursors.SizeAll;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
+            uint dpi, dpiY;
+            var center = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
+            float scale = GetDpiForMonitor(MonitorFromPoint(center, 2), 0, out dpi, out dpiY) == 0 ? dpi / 96f : 1f;
+            inset = Math.Max(3, (int)Math.Ceiling(2.6 * scale));
+            initial = Rectangle.Inflate(area, inset, inset);
+            Bounds = initial;
+            using (var outline = Outline(initial.Size, inset)) Region = new Region(outline);
+            display = new Bitmap(initial.Width, initial.Height, PixelFormat.Format32bppRgb);
+            try
+            {
+                using (var g = Graphics.FromImage(display)) DrawImage(g, cut, inset);
+            }
+            catch { display.Dispose(); throw; }
+        }
+
+        static GraphicsPath Outline(Size size, int margin)
+        {
+            float d = Math.Min(7 * margin, Math.Min(size.Width, size.Height) * 0.7f);
+            var p = new GraphicsPath();
+            p.AddArc(0, 0, d, d, 180, 90);
+            p.AddArc(size.Width - d, 0, d, d, 270, 90);
+            p.AddArc(size.Width - d, size.Height - d, d, d, 0, 90);
+            p.AddArc(0, size.Height - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        internal static void DrawImage(Graphics g, Bitmap cut, int margin)
+        {
+            var size = new Size(cut.Width + margin * 2, cut.Height + margin * 2);
+            var state = g.Save();
+            using (var outline = Outline(size, margin))
+            using (var edge = new Pen(Color.FromArgb(40, 191, 157), 1.35f * margin))
+            using (var outer = new Pen(Color.FromArgb(13, 104, 91), 1.5f))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.FillPath(Brushes.White, outline);
+                g.SetClip(outline, CombineMode.Intersect);
+                g.DrawImageUnscaled(cut, margin, margin);
+                g.DrawPath(edge, outline);
+                g.DrawPath(outer, outline);
+            }
+            g.Restore(state);
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            SetWindowPos(Handle,IntPtr.Zero,initial.X,initial.Y,initial.Width,initial.Height,0x0014);
+            base.OnLoad(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (display != null) e.Graphics.DrawImageUnscaled(display, 0, 0);
+        }
+
+        public void Attach(IntPtr panel) { companion = panel; }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            grab = e.Location;
+            dragging = true;
+            Capture = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!dragging || !Capture) return;
+            var next = Bounds;
+            next.Offset(e.X - grab.X, e.Y - grab.Y);
+            if (next == Bounds) return;
+            var work = Screen.FromPoint(PointToScreen(e.Location)).WorkingArea;
+            int grip = Math.Min(32, Math.Min(next.Width, next.Height));
+            next.X = Math.Max(work.Left + grip - next.Width, Math.Min(next.X, work.Right - grip));
+            next.Y = Math.Max(work.Top + grip - next.Height, Math.Min(next.Y, work.Bottom - grip));
+            MoveTogether(next, work);
+        }
+
+        void MoveTogether(Rectangle next, Rectangle work)
+        {
+            NativeRect rect;
+            if (companion == IntPtr.Zero || !GetWindowRect(companion, out rect)) return;
+            var panel = Rectangle.FromLTRB(rect.Left,rect.Top,rect.Right,rect.Bottom);
+            var linked = RegionMath.Follow(Bounds, next, panel, work);
+            // Submit both moves in a single update. Leave keyboard focus and Z order intact.
+            const uint moveOnly = 0x0215; // NOSIZE | NOZORDER | NOACTIVATE | NOOWNERZORDER
+            IntPtr batch = BeginDeferWindowPos(2);
+            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
+            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, 0, 0, moveOnly);
+            if (batch != IntPtr.Zero && EndDeferWindowPos(batch)) return;
+            SetWindowPos(Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
+            SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, 0, 0, moveOnly);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) { dragging = false; Capture = false; }
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            if (!Capture) dragging = false;
+            base.OnMouseCaptureChanged(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0021) { m.Result = (IntPtr)3; return; } // MA_NOACTIVATE
+            if (m.Msg == 0x02E0) { m.Result = IntPtr.Zero; return; } // keep the crop at 1:1 physical pixels
+            base.WndProc(ref m);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !IsDisposed)
+            {
+                companion = IntPtr.Zero;
+                if (display != null) display.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}

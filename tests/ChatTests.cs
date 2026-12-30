@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace HuaZhi
+{
+    static partial class Checks
+    {
+        const string SampleUri = "data:image/png;base64,dGVzdA==";
+        const string Good = ": comment\n\ndata: {\"choices\":[{\"delta\":{\"reasoning_content\":\"ignore\"}}]}\n\n" +
+            "data: {\"choices\":[{\"delta\":{\"content\":\"导数\"}}]}\r\n\r\n" +
+            "data:{\"choices\":[{\"delta\":{\"content\":\"是变化率。\"}}]}\n\n" +
+            "data: {\"choices\":[],\"usage\":{}}\n\ndata: [DONE]\n\n";
+
+        sealed class EndpointStub : HttpMessageHandler
+        {
+            public int Calls;
+            public string Address, Request, Auth;
+            public Func<int, HttpResponseMessage> Reply = n => StreamResult(Good);
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancel)
+            {
+                Address = message.RequestUri.AbsoluteUri;
+                Auth = message.Headers.Authorization.ToString();
+                Request = await message.Content.ReadAsStringAsync().ConfigureAwait(false);
+                return Reply(Interlocked.Increment(ref Calls));
+            }
+        }
+
+        static HttpResponseMessage StreamResult(string s)
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(s, Encoding.UTF8, "text/event-stream") };
+        }
+
+        static void TestWindowsTlsPolicyIsUsed()
+        {
+            using (var chat = new Chat()) Equal(SecurityProtocolType.SystemDefault, ServicePointManager.SecurityProtocol);
+        }
+
+        static string Send(Chat chat, Settings settings, Conversation convo, string q, Action<string> chunk)
+        {
+            return chat.SendAsync(settings, convo, q, chunk, CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        static void TestOptInHighForFirstQuestionAndFollowUp()
+        {
+            var http = new EndpointStub();
+            var options = Config().Edit(Service, "demo-vision", "Ctrl+Alt+Q", true, "");
+            var convo = new Conversation(SampleUri);
+            using (var chat = new Chat(http))
+            {
+                foreach (string question in new[] { Conversation.Intro, "再举个例子" })
+                {
+                    var answer = Send(chat, options, convo, question, s => {});
+                    var payload = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(http.Request);
+                    Equal("demo-vision",payload["model"]);
+                    Equal("enabled",((Dictionary<string,object>)payload["thinking"])["type"]);
+                    object effort;
+                    Equal(true,payload.TryGetValue("reasoning_effort",out effort));
+                    Equal("high",effort);
+                    convo.Remember(question,answer);
+                }
+            }
+        }
+
+        static void TestDefaultRequestsDoNotForceVendorOptions()
+        {
+            var http = new EndpointStub();
+            using (var chat = new Chat(http))
+            {
+                foreach (var options in new[] { Config(), Config().Edit(Service,"other-model","Ctrl+Alt+Q",false,""),
+                    new Settings().Edit("https://example.invalid/v1","another-model","Alt+Q",false,Fake) })
+                {
+                    Send(chat, options, new Conversation(SampleUri), Conversation.Intro, s => {});
+                    var payload = new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(http.Request);
+                    Equal(false,payload.ContainsKey("reasoning_effort"));
+                    Equal(false,payload.ContainsKey("thinking"));
+                }
+            }
+        }
+
+        static void TestCompatibleStreamAndPayload()
+        {
+            var http = new EndpointStub();
+            using (var chat = new Chat(http))
+            {
+                var parts = new List<string>();
+                string answer = Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, parts.Add);
+                Equal("导数是变化率。", answer);
+                Equal(2, parts.Count);
+                Equal("导数", parts[0]);
+                Equal("Bearer " + Fake, http.Auth);
+                Equal(Service + "/chat/completions", http.Address);
+                var parsed = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(http.Request);
+                Equal(true, parsed["stream"]);
+                Equal("demo-vision", parsed["model"]);
+                Equal(false, parsed.ContainsKey("thinking"));
+                Equal(true, http.Request.Contains("\"url\":\"" + SampleUri + "\""));
+                Equal(false, http.Request.Contains(Fake));
+            }
+        }
+
+        static void TestFollowUpSendsOneImageAndBoundedHistory()
+        {
+            var http = new EndpointStub();
+            var convo = new Conversation(SampleUri);
+            convo.Remember(Conversation.Intro, "first reply");
+            for (int i = 0; i < 5; i++) convo.Remember("question" + i, "reply" + i);
+            using (var chat = new Chat(http))
+            {
+                Send(chat, Config("https://example.invalid/v1"), convo, "this followup", s => {});
+                Equal(false, http.Request.Contains("thinking"));
+                Equal(false, http.Request.Contains("question1"));
+                Equal(false, http.Request.Contains("reply0"));
+                foreach (var part in new[] { "first reply", "question2", "reply4", "this followup", SampleUri })
+                    Equal(2, http.Request.Split(new[] { part }, StringSplitOptions.None).Length);
+            }
+        }
+
+        static void TestMultilineSseEventAndLargeMetadata()
+        {
+            string lines = "event: message\r\ndata: {\"choices\":[\r\ndata: {\"delta\": {\"content\": \"第一行\\n第二行\"}}]}\r\n\r\n";
+            string end = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage_info\":\"" + new string('x', 270000) + "\"}\n\ndata: [DONE]\n\n";
+            var http = new EndpointStub { Reply = n => StreamResult(lines + end) };
+            using (var chat = new Chat(http))
+                Equal("第一行\n第二行", Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
+        }
+
+        static void TestOnlyRetryTransientStatusOnce()
+        {
+            var http = new EndpointStub { Reply = n => n == 1 ? new HttpResponseMessage((HttpStatusCode)429) : StreamResult(Good) };
+            using (var chat = new Chat(http))
+            {
+                Equal("导数是变化率。", Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
+                Equal(2, http.Calls);
+                http.Reply = n => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent(Fake) };
+                try { Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}); throw new Exception(); }
+                catch (ChatError e) { Equal(false, e.Message.Contains(Fake)); Equal(true, e.Message.Contains("401")); }
+                Equal(3, http.Calls);
+                http.Reply = n => new HttpResponseMessage(HttpStatusCode.BadGateway);
+                Throws<ChatError>(() => Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
+                Equal(5, http.Calls);
+            }
+        }
+
+        static void TestPartialStreamDoesNotRetryOrCommit()
+        {
+            var http = new EndpointStub();
+            using (var chat = new Chat(http))
+            {
+                foreach (string broken in new[] { Good.Replace("data: [DONE]", ""), "data: [DONE]\n", "data: [bad]\n", "data: {\"error\":{\"message\":\"secret\"}}\n", "data: {\"choices\":[{\"delta\":{\"content\":\"abc\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n" })
+                {
+                    http.Reply = n => StreamResult(broken);
+                    Throws<ChatError>(() => Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
+                }
+                Equal(5, http.Calls);
+            }
+        }
+
+        sealed class PendingRead : Stream
+        {
+            readonly TaskCompletionSource<int> result = new TaskCompletionSource<int>();
+            public readonly ManualResetEventSlim Started = new ManualResetEventSlim();
+            public override Task<int> ReadAsync(byte[] b, int i, int n, CancellationToken ct) { Started.Set(); return result.Task; }
+            protected override void Dispose(bool disposing) { result.TrySetResult(0); base.Dispose(disposing); }
+            public override int Read(byte[] b, int i, int n) { throw new NotSupportedException(); }
+            public override long Seek(long i, SeekOrigin o) { throw new NotSupportedException(); }
+            public override void Write(byte[] b, int i, int n) { throw new NotSupportedException(); }
+            public override void SetLength(long n) { throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override bool CanRead { get { return true; } }
+            public override bool CanSeek { get { return false; } }
+            public override bool CanWrite { get { return false; } }
+            public override long Length { get { throw new NotSupportedException(); } }
+            public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } }
+        }
+
+        static void TestStopDuringBodyAndQueueLimit()
+        {
+            var slow = new PendingRead();
+            var http = new EndpointStub { Reply = n => n == 1 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(slow) } : StreamResult(Good) };
+            using (var chat = new Chat(http))
+            using (var token = new CancellationTokenSource())
+            {
+                var one = chat.SendAsync(Config(), new Conversation(SampleUri), Conversation.Intro, s => {}, token.Token);
+                Equal(true, slow.Started.Wait(2500));
+                var two = chat.SendAsync(Config(), new Conversation(SampleUri), Conversation.Intro, s => {}, CancellationToken.None);
+                Equal(1, http.Calls);
+                token.Cancel();
+                Equal(true, two.Wait(3000));
+                Equal("导数是变化率。", two.Result);
+                Throws<OperationCanceledException>(() => one.GetAwaiter().GetResult());
+                Equal(2, http.Calls);
+            }
+        }
+    }
+}

@@ -1,0 +1,11 @@
+bin/
+dist/
+*.user
+*.dat
+*.log
+*.zip
+*.bak
+.env
+.env.*
+docs/superpowers/
+.superpowers/

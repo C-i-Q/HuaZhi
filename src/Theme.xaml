@@ -1,0 +1,240 @@
+<SolidColorBrush x:Key="Ink" Color="#172B2A"/>
+<FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+<SolidColorBrush x:Key="Sub" Color="#516968"/>
+<SolidColorBrush x:Key="Line" Color="#D8E4E1"/>
+<SolidColorBrush x:Key="Green" Color="#086B60"/>
+<SolidColorBrush x:Key="Soft" Color="#DDF3ED"/>
+<SolidColorBrush x:Key="Red" Color="#A23738"/>
+<Style x:Key="Surface" TargetType="Border">
+    <Setter Property="Background" Value="#FCFDFC"/>
+    <Setter Property="BorderBrush" Value="#C9DED8"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="24"/>
+    <Setter Property="Margin" Value="7"/>
+</Style>
+<Style x:Key="Shade" TargetType="Border" BasedOn="{StaticResource Surface}">
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="Effect"><Setter.Value>
+        <DropShadowEffect Color="#0C302E" BlurRadius="10" ShadowDepth="1.5" Direction="270" Opacity="0.25" RenderingBias="Performance"/>
+    </Setter.Value></Setter>
+</Style>
+<Style TargetType="TextBlock" x:Key="Hint">
+    <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="LineHeight" Value="21"/>
+</Style>
+<Style x:Key="Placeholder" TargetType="TextBlock">
+    <Setter Property="Margin" Value="12,0,10,0"/>
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="#6A807D"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    <Setter Property="FontSize" Value="13"/>
+</Style>
+<Style x:Key="SettingToggle" TargetType="CheckBox" BasedOn="{x:Null}">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+                <DockPanel Background="Transparent">
+                    <Border DockPanel.Dock="Right" x:Name="Rail" Width="37" Height="21" Background="#A6B6B5" CornerRadius="11" Padding="3">
+                        <Ellipse x:Name="Thumb" Fill="White" HorizontalAlignment="Left" Width="15"/>
+                    </Border>
+                    <ContentPresenter VerticalAlignment="Center"/>
+                </DockPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                        <Setter TargetName="Rail" Property="Background" Value="{StaticResource Green}"/>
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Rail" Property="Opacity" Value="0.82"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style x:Key="WebToggle" TargetType="CheckBox">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Width" Value="32"/>
+    <Setter Property="Height" Value="32"/>
+    <Setter Property="Margin" Value="2,0,4,0"/>
+    <Setter Property="AutomationProperties.Name" Value="本轮智能联网"/>
+    <Setter Property="ToolTip" Value="智能联网已关。点击允许将简短关键词发给 Bing。"/>
+    <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Badge" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="16">
+                <Viewbox Width="18" Height="18">
+                    <Canvas Width="20" Height="20">
+                        <Path x:Name="Globe" Stroke="#6D827F" StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Data="M1.5,10 A8.5,8.5 0 1 0 18.5,10 A8.5,8.5 0 1 0 1.5,10 M1.5,10 H18.5 M10,1.5 C5,5 5,15 10,18.5 C15,15 15,5 10,1.5"/>
+                    </Canvas>
+                </Viewbox>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Badge" Property="Background" Value="#EFF4F3"/></Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Badge" Property="Background" Value="{StaticResource Soft}"/>
+                    <Setter TargetName="Globe" Property="Stroke" Value="{StaticResource Green}"/>
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Badge" Property="BorderBrush" Value="#45AE9D"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Badge" Property="Opacity" Value="0.58"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </Setter.Value></Setter>
+    <Style.Triggers>
+        <Trigger Property="IsChecked" Value="True"><Setter Property="ToolTip" Value="智能联网已开，按需向 Bing 发送关键词。点击关闭。"/></Trigger>
+    </Style.Triggers>
+</Style>
+<Style x:Key="Disclosure" TargetType="Expander">
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="Expander">
+                <StackPanel>
+                    <ToggleButton x:Name="Switch" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Cursor="Hand" AutomationProperties.Name="快捷键与偏好">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border Background="Transparent" Padding="2,12">
+                                    <DockPanel>
+                                        <TextBlock x:Name="Chevron" FontFamily="{StaticResource Icons}" Foreground="{StaticResource Sub}" FontSize="11" DockPanel.Dock="Right" Text="&#xE70D;" Margin="13,0,0,0" VerticalAlignment="Center"/>
+                                        <ContentPresenter/>
+                                    </DockPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Text" Value="&#xE70E;"/></Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chevron" Property="Foreground" Value="{StaticResource Green}"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                        <ContentPresenter ContentSource="Header"/>
+                    </ToggleButton>
+                    <ContentPresenter x:Name="Body" Visibility="Collapsed"/>
+                </StackPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style TargetType="Button">
+    <Setter Property="Padding" Value="11,5"/>
+    <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="Button">
+                <Border x:Name="Frame" CornerRadius="20" BorderThickness="1" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#EBF3F0"/>
+                        <Setter Property="Foreground" Value="{StaticResource Green}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#45AE9D"/></Trigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.72"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.5"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{StaticResource Green}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Padding" Value="18,7"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#06594F"/><Setter Property="Foreground" Value="White"/></Trigger>
+    </Style.Triggers>
+</Style>
+<Style TargetType="Button" x:Key="Glyph" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Width" Value="32"/>
+    <Setter Property="Height" Value="32"/>
+    <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Padding" Value="0"/>
+</Style>
+<Style TargetType="CheckBox">
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+                <DockPanel Background="Transparent">
+                    <Border x:Name="Mark" Width="17" Height="17" BorderThickness="1" CornerRadius="7" Background="White" BorderBrush="#7C9993" Margin="0,0,9,0">
+                        <Path x:Name="Tick" Stroke="White" StrokeThickness="1.7" VerticalAlignment="Center" HorizontalAlignment="Center" Data="M0,4 L3,7 10,0" Visibility="Hidden"/>
+                    </Border>
+                    <ContentPresenter VerticalAlignment="Center"/>
+                </DockPanel>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="Mark" Property="Background" Value="{StaticResource Green}"/>
+                        <Setter TargetName="Mark" Property="BorderBrush" Value="{StaticResource Green}"/>
+                        <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Mark" Property="BorderBrush" Value="#15A391"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style x:Key="InputBase" TargetType="Control">
+    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="BorderBrush" Value="#BDD1CC"/>
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="Control">
+                <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="13">
+                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Green}"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+<Style TargetType="TextBox" BasedOn="{StaticResource InputBase}"/>
+<Style TargetType="PasswordBox" BasedOn="{StaticResource InputBase}"/>
+<DataTemplate x:Key="Logo">
+    <Border Background="{StaticResource Green}" Width="28" Height="28" CornerRadius="14">
+        <Canvas Width="16" Height="16">
+            <Path Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,7 Q1,1 7,1 M15,9 Q15,15 9,15"/>
+            <Path Stroke="#9FF1D9" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5,11 L11,5"/>
+        </Canvas>
+    </Border>
+</DataTemplate>
+<DataTemplate x:Key="Curve">
+    <Viewbox Stretch="Uniform" IsHitTestVisible="False">
+        <Canvas Width="174" Height="103">
+            <Canvas.Background>
+                <DrawingBrush TileMode="Tile" Viewport="0,0,10,10" ViewportUnits="Absolute" Viewbox="0,0,10,10" ViewboxUnits="Absolute">
+                    <DrawingBrush.Drawing>
+                        <GeometryDrawing Brush="#85A9C8BE"><GeometryDrawing.Geometry><EllipseGeometry Center="5,5" RadiusX="0.85" RadiusY="0.85"/></GeometryDrawing.Geometry></GeometryDrawing>
+                    </DrawingBrush.Drawing>
+                </DrawingBrush>
+            </Canvas.Background>
+            <Path Stroke="#87BAB1" StrokeThickness="1.5" StrokeDashArray="2 2" Data="M0,61 C15,59 23,32 45,52 M135,36 C150,55 165,51 174,36"/>
+            <Rectangle Canvas.Left="45" Canvas.Top="15" Width="90" Height="60" RadiusX="13" RadiusY="13" Fill="#5BBDFAE3" Stroke="#299D89" StrokeDashArray="3 3" StrokeDashCap="Round"/>
+            <Path Data="M45,52 C72,80 87,40 101,29 C115,17 125,24 135,36" Stroke="#086B60" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Path Data="M45,29 Q45,15 59,15 M121,15 Q135,15 135,29 M45,61 Q45,75 59,75 M121,75 Q135,75 135,61" Stroke="#086B60" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Ellipse Canvas.Left="88" Canvas.Top="34" Width="8" Height="8" Fill="White" Stroke="#086B60" StrokeThickness="2"/>
+            <Path Data="M130,70 Q128,64 134,67 L153,78 Q157,81 151,82 L145,84 141,91 Q139,95 137,90 Z" Stroke="White" StrokeThickness="2" Fill="#133D3B" StrokeLineJoin="Round"/>
+        </Canvas>
+    </Viewbox>
+</DataTemplate>
