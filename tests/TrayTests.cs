@@ -68,11 +68,16 @@ namespace HuaZhi
             return (T)typeof(Tray).GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(app);
         }
 
-        // Deliver only to the test icon. This never sends a mouse event to Explorer or the live app.
-        static void IconEvent(NotifyIcon icon, string method, MouseButtons button, int clicks)
+        // Exercise the actual NotifyIcon window procedure. On .NET Framework the resulting
+        // MouseClick has Clicks=0. Target only the test process, without moving the pointer.
+        static void TrayMouse(NotifyIcon icon,params int[] messages)
         {
-            typeof(NotifyIcon).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(icon,
-                new object[] { new MouseEventArgs(button,clicks,0,0,0) });
+            const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+            var hwnd=((NativeWindow)typeof(NotifyIcon).GetField("window",flags).GetValue(icon)).Handle;
+            var id=(int)typeof(NotifyIcon).GetField("id",flags).GetValue(icon);
+            var notify=(int)typeof(NotifyIcon).GetField("WM_TRAYMOUSEMESSAGE",BindingFlags.NonPublic|BindingFlags.Static).GetRawConstantValue();
+            Equal(true,hwnd!=IntPtr.Zero);
+            foreach (int mouse in messages) SendMessage(hwnd,(uint)notify,(IntPtr)id,(IntPtr)mouse);
         }
 
         static void trayclick()
@@ -96,7 +101,7 @@ namespace HuaZhi
                     EventHandler ready=null;
                     ready=delegate {
                         Application.Idle-=ready;
-                        IconEvent(icon,"OnMouseClick",MouseButtons.Left,1);
+                        TrayMouse(icon,0x201,0x202);
                         check.Start();
                     };
                     check.Tick+=delegate {
@@ -119,7 +124,7 @@ namespace HuaZhi
                     if (!opened) throw new Exception("Left click did not open settings");
                     Equal(true,second);
                     Equal(true,System.Linq.Enumerable.SequenceEqual(data,File.ReadAllBytes(file)));
-                    Console.WriteLine("Tray: left click and Settings item opened real panels; profile unchanged.");
+                    Console.WriteLine("Tray: native single click and Settings item opened real panels; profile unchanged.");
                 }
             }
             finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
@@ -163,12 +168,11 @@ namespace HuaZhi
                 panel.View.Closed+=delegate { field.SetValue(app,null); };
                 var model=Field<System.Windows.Controls.TextBox>(panel.View,"Model");
                 model.Text="draft";
-                IconEvent(icon,"OnMouseDoubleClick",MouseButtons.Left,2);
+                TrayMouse(icon,0x201,0x202,0x203,0x202);
                 Equal(0,selections);
                 Equal("draft",model.Text);
                 model.Clear();
-                IconEvent(icon,"OnMouseClick",MouseButtons.Left,1);
-                IconEvent(icon,"OnMouseDoubleClick",MouseButtons.Left,2);
+                TrayMouse(icon,0x201,0x202,0x203,0x202);
                 Equal(1,selections);
                 Equal(null,field.GetValue(app));
                 Equal(false,TrayField<Timer>(app,"singleClick").Enabled);
@@ -183,16 +187,16 @@ namespace HuaZhi
                 var state=TrayField<TrayState>(app,"state");
                 var pending=TrayField<Timer>(app,"singleClick");
                 Equal(false,pending.Enabled);
-                IconEvent(icon,"OnMouseClick",MouseButtons.Right,1);
+                TrayMouse(icon,0x204);
                 Equal(false,pending.Enabled);
-                IconEvent(icon,"OnMouseClick",MouseButtons.Left,1);
+                TrayMouse(icon,0x201,0x202);
                 Equal(true,pending.Enabled);
-                IconEvent(icon,"OnMouseDown",MouseButtons.Right,1);
+                TrayMouse(icon,0x204);
                 Equal(false,pending.Enabled);
-                IconEvent(icon,"OnMouseClick",MouseButtons.Left,1);
+                TrayMouse(icon,0x201,0x202);
                 // Exercise the double-click path with the selection guard held; never read screen pixels.
                 Equal(true,state.BeginSelection(Config()));
-                IconEvent(icon,"OnMouseDoubleClick",MouseButtons.Left,2);
+                TrayMouse(icon,0x203,0x202);
                 Equal(false,pending.Enabled);
                 Equal(null,TrayField<SettingsWindow>(app,"editor"));
                 state.EndSelection();

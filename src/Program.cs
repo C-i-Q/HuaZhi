@@ -83,7 +83,8 @@ namespace HuaZhi
             singleClick.Tick += delegate { OpenPanel(); };
             tray.MouseDown += (sender,e) => { if (e.Button != MouseButtons.Left) singleClick.Stop(); };
             tray.MouseClick += (sender,e) => {
-                if (e.Button != MouseButtons.Left || e.Clicks != 1 || exiting || state.Selecting) return;
+                // WinForms suppresses MouseClick on the second release and reports zero clicks on the first.
+                if (e.Button != MouseButtons.Left || exiting || state.Selecting) return;
                 singleClick.Stop();
                 singleClick.Interval = SystemInformation.DoubleClickTime;
                 singleClick.Start();
