@@ -17,7 +17,7 @@ namespace HuaZhi
 {
     static partial class Checks
     {
-        const string Example = "**FIFO 就是先进先出。**\n\n就像排队买票，先来的人先买。放在打印队列里，就是先提交的文件先打印。";
+        const string Example = "**FIFO 就是先进先出。**\n\n打印机会按任务提交的顺序处理文件。比如你先提交了 10 页的报告，又提交了 1 页的申请表，申请表也要等报告打完才会开始打印。";
 
         static void TestCancelRejectsLateCallbacks()
         {
@@ -518,16 +518,20 @@ namespace HuaZhi
                 AnswerText.Render(Field<RichTextBox>(result.View, "Output").Document, Example);
                 var response = SaveView(result.View, dir, "answer", (int)result.View.Width, result.View.Height);
                 var pair = new Media.DrawingVisual();
-                double leftHeight = setup.Height + 32 + entry.Height;
+                var menu = TrayMenuExample(dir);
+                double leftHeight = setup.Height;
                 double rightHeight = 120 + 16 + response.Height;
-                double height = Math.Ceiling(Math.Max(leftHeight, rightHeight) + 70);
+                double rowHeight = Math.Max(leftHeight, rightHeight);
+                double height = Math.Ceiling(rowHeight + 23 + menu.Height + 70);
                 using (var canvas = pair.RenderOpen())
                 {
                     canvas.DrawRectangle(new Media.SolidColorBrush(Media.Color.FromRgb(228, 237, 235)), null, new Rect(0, 0, 1016, height));
-                    double top = Math.Floor((height - leftHeight) / 2);
+                    double top = 35 + Math.Floor((rowHeight - leftHeight) / 2);
                     ShowWindow(canvas, setup, 35, top, 24);
-                    ShowWindow(canvas, entry, 53, top + setup.Height + 32, 25);
-                    var page = new Rect(524, Math.Floor((height - rightHeight) / 2), 450, 120);
+                    double bottom = 35 + rowHeight + 23;
+                    ShowWindow(canvas, entry, 53, bottom + Math.Floor((menu.Height-entry.Height)/2), 25);
+                    ShowWindow(canvas, menu, 517 + Math.Floor((response.Width-menu.Width)/2), bottom, 14);
+                    var page = new Rect(524, 35 + Math.Floor((rowHeight - rightHeight) / 2), 450, 120);
                     canvas.DrawImage(SelectionExample(dir), page);
                     ShowWindow(canvas, response, 517, page.Bottom + 16, 24);
                 }

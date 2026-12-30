@@ -143,6 +143,8 @@ namespace HuaZhi
                 Equal("?format=rss&q=Python 最新版本",Uri.UnescapeDataString(feed.Destination.Query));
                 Equal(true,http.Request.Contains("3.14.1"));
                 Equal(true,http.Request.Contains("它最近更新了吗？"));
+                Equal(false,http.Request.Contains("100 字") || http.Request.Contains("限 1～3 句"));
+                Equal(true,http.Request.Contains("2～4 句"));
                 Equal(true,http.Request.Contains(SampleUri));
                 Equal(2,turn.Sources.Count);
                 Equal("www.python.org",turn.Sources[0].Link.Host);

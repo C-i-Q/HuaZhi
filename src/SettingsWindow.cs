@@ -18,6 +18,8 @@ namespace HuaZhi
         ListBox list;
         Grid picker;
         UpdatePackage update;
+        public event Action RetryUpdate;
+        public event Action RequestingModels;
         public bool Installing { get; private set; }
         string ServiceAddress { get { return string.IsNullOrWhiteSpace(address.Text) ? original.Address : address.Text; } }
 
@@ -52,6 +54,7 @@ namespace HuaZhi
             ButtonNamed("FetchModels").Click += delegate { FetchModels(); };
             ButtonNamed("CheckUpdate").Click += delegate {
                 if (Get<TextBlock>("UpdateStatus").Text.Length == 0) return;
+                if (update == null && RetryUpdate != null) { RetryUpdate(); return; }
                 var notice = Get<Border>("UpdateNotice");
                 notice.Visibility = Visibility.Visible;
                 notice.BringIntoView();
@@ -148,6 +151,7 @@ namespace HuaZhi
             string key;
             try { key = original.ListingKey(service,password.Password); }
             catch (ArgumentException e) { Error(e.Message); return; }
+            if (RequestingModels != null) RequestingModels();
             Error("");
             RunLookup(true,ct => client.ModelsAsync(service,key,ct),(ids,error) => {
                 if (ids == null) { Error(error); return; }
@@ -192,6 +196,27 @@ namespace HuaZhi
             model.Focus();
         }
 
+        public bool CloseForSelection()
+        {
+            if (Installing || lookup.Busy || models != null || original.ResolveKey().Length==0 || Unsaved())
+            {
+                if (!Installing && !lookup.Busy && models==null && Unsaved()) Error("有未保存的改动。请先保存设置，再框选。");
+                BringForward();
+                return false;
+            }
+            View.Close();
+            return true;
+        }
+
+        public void CheckingUpdate()
+        {
+            Get<Border>("UpdateNotice").Visibility = Visibility.Collapsed;
+            Get<TextBlock>("UpdateStatus").Text = "";
+            Get<TextBlock>("UpdateGlyph").Text = "\uE72C";
+            Get<TextBlock>("CheckLabel").Text = "检查中…";
+            ButtonNamed("CheckUpdate").ToolTip = "正在检查更新";
+        }
+
         public void ShowUpdate(UpdatePackage latest, string error)
         {
             update = latest;
@@ -199,8 +224,8 @@ namespace HuaZhi
             bool available = newer && latest.CanInstall;
             string detail = latest == null ? error : newer ? "发现新版本 v" + latest.Version : "当前已是最新版本";
             if (newer && !available) detail += "，暂无可验证的安装包。";
-            Get<TextBlock>("CheckLabel").Text = latest == null ? "检查失败" : newer ? "有新版本" : "已是最新";
-            Get<TextBlock>("UpdateGlyph").Text = latest == null ? "\uE946" : newer ? "\uE896" : "\uE73E";
+            Get<TextBlock>("CheckLabel").Text = latest == null ? "重新检查" : newer ? "有新版本" : "已是最新";
+            Get<TextBlock>("UpdateGlyph").Text = latest == null ? "\uE72C" : newer ? "\uE896" : "\uE73E";
             ButtonNamed("CheckUpdate").ToolTip = detail;
             Get<TextBlock>("UpdateStatus").Text = detail;
             ButtonNamed("Release").Visibility = available ? Visibility.Visible : Visibility.Collapsed;

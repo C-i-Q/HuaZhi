@@ -141,11 +141,12 @@ namespace HuaZhi
                 }
                 var image = RegionMath.Encode(fixture);
                 string text = Send(chat, options, new Conversation(image), Conversation.Intro, s => {});
-                Console.WriteLine("Default concept: queue name={0}, example result={1}, concise={2} ({3} chars)",
-                    text.Contains("双端队列"), text.Contains("10"), text.Length <= 120, text.Length);
+                bool remaining = text.Contains("20") && text.Contains("30");
+                Console.WriteLine("Default concept: queue name={0}, result={1}, remaining values={2} ({3} chars)",
+                    text.Contains("双端队列"), text.Contains("10"), remaining, text.Length);
                 Equal(true, text.Contains("双端队列"));
                 Equal(true, text.Contains("10"));
-                Equal(true, text.Length <= 120);
+                Equal(true, remaining);
                 string custom = Send(chat, options, new Conversation(image), "first 的值是多少？只给数字。", s => {});
                 Equal("10", custom.Trim());
             }

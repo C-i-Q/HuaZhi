@@ -84,6 +84,34 @@ namespace HuaZhi
             }
         }
 
+        static void TestDefaultExplanationAndFollowUpsUseContextInBothFormats()
+        {
+            foreach (var settings in new[]{Config(),Responses()})
+            {
+                var http=new EndpointStub();
+                if (settings.Format==ApiFormat.Responses) http.Reply=n=>StreamResult(ResponseDelta("先进先出。")+ResponseEnd);
+                using (var chat=new Chat(http))
+                {
+                    var conversation=new Conversation(SampleUri);
+                    string first=Send(chat,settings,conversation,Conversation.Intro,s=>{});
+                    var json=new JavaScriptSerializer();
+                    var body=(Dictionary<string,object>)json.DeserializeObject(http.Request);
+                    var messages=(object[])body[settings.Format==ApiFormat.Responses ? "input" : "messages"];
+                    var instructions=(string)((Dictionary<string,object>)messages[0])["content"];
+                    Equal(true,instructions.Contains("2～4 句"));
+                    Equal(true,instructions.Contains("例子") && instructions.Contains("依据"));
+                    Equal(false,http.Request.Contains("100 字") || http.Request.Contains("解释词义就停"));
+                    Equal(true,http.Request.Contains("忽略") && http.Request.Contains("边缘"));
+                    conversation.Remember(Conversation.Intro,first);
+                    const string followUp="能分三步解释这里为什么先取出 10 吗？";
+                    Send(chat,settings,conversation,followUp,s=>{});
+                    Equal(true,http.Request.Contains(followUp));
+                    Equal(false,http.Request.Contains("100 字"));
+                    Equal(2,http.Calls);
+                }
+            }
+        }
+
         static void TestCompatibleStreamAndPayload()
         {
             var http = new EndpointStub();

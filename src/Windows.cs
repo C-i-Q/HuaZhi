@@ -60,6 +60,12 @@ namespace HuaZhi
             label.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        public void BringForward()
+        {
+            if (View.WindowState == WindowState.Minimized) View.WindowState = WindowState.Normal;
+            View.Activate();
+        }
+
         public void ShowNear(Drawing.Rectangle? area, SelectionPreview preview = null)
         {
             Preview = preview;

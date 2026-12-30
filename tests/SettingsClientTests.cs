@@ -42,7 +42,7 @@ namespace HuaZhi
 
         static void TestStartupOnlyRequestsHeadersUnlessNewer()
         {
-            var stub = new CatalogStub { Reply=()=>ReleaseRedirect("v1.2.0") };
+            var stub = new CatalogStub { Reply=()=>ReleaseRedirect("v"+ReleaseInfo.Current) };
             using (var client = new SettingsClient(stub))
             {
                 var result=client.CheckAsync(CancellationToken.None).GetAwaiter().GetResult();
@@ -182,7 +182,7 @@ namespace HuaZhi
                 Equal(true,stub.HasAgent);
                 Equal(new Version(1,10,0),latest.Version);
                 Equal(false,latest.CanInstall);
-                Equal(new Version(1,2,0),ReleaseInfo.Current);
+                Equal(new Version(1,2,1),ReleaseInfo.Current);
             }
         }
 

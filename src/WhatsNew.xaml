@@ -47,24 +47,24 @@
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel Margin="25,22,25,6">
                         <DockPanel>
-                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 H1 M0,6 H1 M0,12 H1 M6,0 H16 M6,6 H16 M6,12 H13"/></Border>
+                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M1,0 L15,8 9,10 6,16 Z M13,13 L16,16"/></Border>
                             <StackPanel>
-                                <TextBlock Text="从列表选择模型" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="填好地址和密钥，点「获取模型」就能搜索并选填 ID，也可以手动输入。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="单击打开，双击框选" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="单击托盘图标打开设置或回到当前问答。右键菜单也换上了新图标。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel Margin="0,18,0,18">
-                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,4 H16 L12,0 M16,11 H0 L4,15"/></Border>
+                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 H1 M0,6 H1 M0,12 H1 M6,0 H16 M6,6 H16 M6,12 H13"/></Border>
                             <StackPanel>
-                                <TextBlock Text="新增 Responses 接口" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="在基础地址右侧切换格式。原有用户无需重新配置。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="多讲一步，解释更清楚" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="先给结论，再结合你框选的内容解释原因和用法。遇到抽象概念，还会举个例子。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
                             <Border Style="{StaticResource NoteIcon}"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
                             <StackPanel>
-                                <TextBlock Text="自动检查更新" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="启动时自动查找新版。点「立即更新」即可安装并重启，想晚点再装就选「稍后」。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="框选和获取模型优先" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="启动时不用等更新检查结束。检查中断时，点设置页右上角的「重新检查」即可。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>

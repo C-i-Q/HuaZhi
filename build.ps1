@@ -49,6 +49,10 @@ if ($Test -or $Live -or $Concepts -or $Terms -or $Web -or $Preview -or $WindowTe
         if ($LASTEXITCODE) { throw 'First run check failed.' }
         & .\bin\Checks.exe upgrade
         if ($LASTEXITCODE) { throw 'Upgrade check failed.' }
+        & .\bin\Checks.exe trayclick
+        if ($LASTEXITCODE) { throw 'Tray interaction check failed.' }
+        & .\bin\Checks.exe traypopup
+        if ($LASTEXITCODE) { throw 'Tray popup check failed.' }
         & .\bin\Checks.exe windows
         if ($LASTEXITCODE) { throw 'Native window check failed.' }
         foreach ($v in 'initial','next') {

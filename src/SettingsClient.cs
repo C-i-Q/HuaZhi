@@ -25,7 +25,7 @@ namespace HuaZhi
             client = new HttpClient(handler ?? new HttpClientHandler {
                 AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false,
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-            }) { Timeout = Timeout.InfiniteTimeSpan };
+            },handler == null) { Timeout = Timeout.InfiniteTimeSpan };
         }
 
         public void Dispose() { client.Dispose(); }

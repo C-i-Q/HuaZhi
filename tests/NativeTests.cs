@@ -33,7 +33,7 @@ namespace HuaZhi
                 Config().Edit(Service, "demo-vision", "Ctrl+Alt+Shift+F10", false, "").Save(path);
                 File.WriteAllText(Path.Combine(scratch,"last-version.txt"),ReleaseInfo.Current.ToString());
                 var baseline = File.ReadAllBytes(path);
-                var update = new CatalogStub { Reply=()=>ReleaseRedirect("v1.2.0") };
+                var update = new CatalogStub { Reply=()=>ReleaseRedirect("v"+ReleaseInfo.Current) };
                 using (var tray = new Tray(path,update))
                 using (var process = Process.GetCurrentProcess())
                 using (var measure = new Forms.Timer { Interval = 2000 })

@@ -145,7 +145,7 @@ namespace HuaZhi
                 Config().Save(path);
                 var before = File.ReadAllBytes(path);
                 Equal(true,ReleaseInfo.RecordVersion(path));
-                Equal("1.2.0",File.ReadAllText(seen));
+                Equal(ReleaseInfo.Current.ToString(),File.ReadAllText(seen));
                 Equal(false,ReleaseInfo.RecordVersion(path));
                 File.WriteAllText(seen,"1.1.0");
                 Equal(true,ReleaseInfo.RecordVersion(path));
@@ -173,13 +173,56 @@ namespace HuaZhi
             w.Close();
         }
 
+        static void TestSelectionShortcutRespectsDraftAndModelPicker()
+        {
+            var fresh=new SettingsWindow(new Settings(),s=>{});
+            Equal(false,fresh.CloseForSelection());
+            fresh.View.Close();
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            var panel=new SettingsWindow(Config(),s=>{throw new Exception();},new SettingsClient(stub));
+            var w=panel.View;
+            bool closed=false;
+            w.Closed+=delegate { closed=true; };
+            Field<TextBox>(w,"Model").Text="user-draft";
+            Equal(false,panel.CloseForSelection());
+            Equal("user-draft",Field<TextBox>(w,"Model").Text);
+            Equal(Visibility.Visible,Field<TextBlock>(w,"Error").Visibility);
+            Field<TextBox>(w,"Model").Clear();
+            Click(w,"FetchModels");
+            PumpUntil(()=>Field<Grid>(w,"Picker").Visibility==Visibility.Visible);
+            Equal(false,panel.CloseForSelection());
+            Equal(false,closed);
+            Click(w,"Back");
+            Equal(true,panel.CloseForSelection());
+            Equal(true,closed);
+        }
+
+        static void TestCheckFailureOffersRetryAndUserLookupHasPriority()
+        {
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            var panel=new SettingsWindow(Config(),s=>{},new SettingsClient(stub));
+            int retries=0,requested=0;
+            panel.RetryUpdate+=()=>retries++;
+            panel.RequestingModels+=()=>requested++;
+            panel.ShowUpdate(null,"网络不可用");
+            Click(panel.View,"CheckUpdate");
+            Equal(1,retries);
+            panel.ShowUpdate(new UpdatePackage(ReleaseInfo.Current),"");
+            Click(panel.View,"CheckUpdate");
+            Equal(1,retries);
+            Click(panel.View,"FetchModels");
+            Equal(1,requested);
+            PumpUntil(()=>Field<Grid>(panel.View,"Picker").Visibility==Visibility.Visible);
+            panel.View.Close();
+        }
+
         static void TestReleaseNotesFitAndClose()
         {
             var w = new WhatsNewWindow().View;
             bool closed = false;
             w.Closed += delegate { closed = true; };
             var root = Layout(w,320,340);
-            Equal(true,Field<TextBlock>(w,"ReleaseTitle").Text.Contains("1.2.0"));
+            Equal(true,Field<TextBlock>(w,"ReleaseTitle").Text.Contains(ReleaseInfo.Current.ToString()));
             var title=Field<TextBlock>(w,"ReleaseTitle");
             var art=Field<Viewbox>(w,"ReleaseArt");
             Equal(true,art!=null && title.TranslatePoint(new Point(title.ActualWidth,0),root).X+6 <= art.TranslatePoint(new Point(),root).X);
@@ -195,7 +238,7 @@ namespace HuaZhi
             var w = panel.View;
             var release = Field<Button>(w,"Release");
             var message = Field<TextBlock>(w,"UpdateStatus");
-            Equal("v1.2.0",Field<Button>(w,"Version").Content);
+            Equal("v"+ReleaseInfo.Current,Field<Button>(w,"Version").Content);
             Equal(0,stub.Calls);
             panel.ShowUpdate(PackageForTests(),"");
             Equal(true,message.Text.Contains("1.10.0"));
@@ -237,6 +280,7 @@ namespace HuaZhi
             model.Clear();
             Click(w,"Release");
             PumpUntil(()=>pending.Started.IsSet);
+            Equal(false,panel.CloseForSelection());
             Equal(false,Field<Button>(w,"Save").IsEnabled);
             Click(w,"DismissUpdate");
             PumpUntil(()=>pending.Released);

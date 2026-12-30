@@ -46,12 +46,14 @@ namespace HuaZhi
 
     sealed class Tray : ApplicationContext
     {
+        internal delegate Bitmap PickRegion(out Rectangle area);
+        readonly PickRegion pick;
         readonly TrayState state = new TrayState();
         readonly Hotkeys hotkeys = new Hotkeys();
-        readonly ContextMenuStrip menu = new ContextMenuStrip();
+        readonly TrayMenu menu = new TrayMenu();
+        readonly System.Windows.Forms.Timer singleClick = new System.Windows.Forms.Timer();
         readonly NotifyIcon tray;
         readonly Icon icon;
-        readonly ToolStripMenuItem explain;
         readonly string settingsPath;
         readonly HttpMessageHandler updateHandler;
         CancellationTokenSource updateCheck;
@@ -65,33 +67,47 @@ namespace HuaZhi
         Chat chat;
         bool exiting;
 
-        public Tray(string settingsPath, HttpMessageHandler updateHandler)
+        public Tray(string settingsPath, HttpMessageHandler updateHandler, PickRegion pick = null)
         {
+            this.pick = pick ?? Selection.Pick;
             this.settingsPath = settingsPath;
             this.updateHandler = updateHandler;
             icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            explain = new ToolStripMenuItem("框选解读");
-            menu.Items.Add(explain);
-            menu.Items.Add("设置…", null, delegate { ShowSettings(""); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("退出划知", null, delegate { if (editor == null || !editor.Installing) ExitThread(); });
-            tray = new NotifyIcon { Icon = icon, Text = "划知", ContextMenuStrip = menu, Visible = true };
-            tray.MouseDoubleClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Choose(); };
-            tray.BalloonTipClicked += delegate { ShowSettings(""); };
-            explain.Click += delegate { menu.BeginInvoke(new Action(Choose)); };
-            hotkeys.Triggered += Choose;
-            hotkeys.OpenRequested += delegate {
-                if (prompt != null) prompt.View.Activate();
-                else if (answer != null) answer.View.Activate();
-                else ShowSettings("");
+            menu.Explain.Click += delegate { menu.BeginInvoke(new Action(Choose)); };
+            menu.SettingsItem.Click += delegate { ShowSettings(""); };
+            menu.ExitItem.Click += delegate { if (editor == null || !editor.Installing) ExitThread(); };
+            menu.Opening += delegate { singleClick.Stop(); };
+            tray = new NotifyIcon { Icon = icon, Text = "划知 · 单击打开，双击框选", ContextMenuStrip = menu, Visible = true };
+            // NotifyIcon reports the first click before it knows a double-click is coming.
+            // The timer has no active handle between clicks.
+            singleClick.Tick += delegate { OpenPanel(); };
+            tray.MouseDown += (sender,e) => { if (e.Button != MouseButtons.Left) singleClick.Stop(); };
+            tray.MouseClick += (sender,e) => {
+                if (e.Button != MouseButtons.Left || e.Clicks != 1 || exiting || state.Selecting) return;
+                singleClick.Stop();
+                singleClick.Interval = SystemInformation.DoubleClickTime;
+                singleClick.Start();
             };
+            tray.MouseDoubleClick += (sender,e) => { if (e.Button == MouseButtons.Left) Choose(); };
+            tray.BalloonTipClicked += delegate { ShowSettings(""); };
+            hotkeys.Triggered += Choose;
+            hotkeys.OpenRequested += OpenPanel;
             Application.Idle += Start;
+        }
+
+        void OpenPanel()
+        {
+            singleClick.Stop();
+            if (state.Selecting || exiting) return;
+            if (prompt != null) prompt.BringForward();
+            else if (answer != null) answer.BringForward();
+            else ShowSettings("");
         }
 
         void Start(object sender, EventArgs e)
         {
             Application.Idle -= Start;
-            CheckOnLaunch();
+            CheckUpdates();
             try { settings = Settings.Load(settingsPath); }
             catch (Exception) { ShowSettings("设置文件或密钥不可用，请重新配置。"); return; }
             if (settings.ResolveKey().Length == 0) { ShowSettings(""); return; }
@@ -101,9 +117,17 @@ namespace HuaZhi
             if (ReleaseInfo.RecordVersion(settingsPath)) ShowNotes();
         }
 
-        async void CheckOnLaunch()
+        internal void PrioritizeInput()
         {
-            // One check per process. Never construct a WPF window just to announce a release.
+            if (updateCheck != null) updateCheck.Cancel();
+        }
+
+        async void CheckUpdates()
+        {
+            // One automatic check; retries only follow a click. Interactive requests take priority.
+            if (exiting || updateCheck != null) return;
+            updateError = null;
+            if (editor != null) editor.CheckingUpdate();
             using (var stop = new CancellationTokenSource())
             {
                 updateCheck = stop;
@@ -114,10 +138,15 @@ namespace HuaZhi
                             return await client.CheckAsync(stop.Token).ConfigureAwait(false);
                     });
                 }
-                catch (OperationCanceledException) { return; }
+                catch (OperationCanceledException) { }
                 catch (ChatError e) { updateError = e.Message; }
                 catch (Exception) { updateError = "暂时无法检查更新。"; }
                 finally { updateCheck = null; }
+                if (stop.IsCancellationRequested)
+                {
+                    latest = null;
+                    updateError = "本次检查已暂停，点击重试。";
+                }
             }
             if (exiting) return;
             if (editor != null) editor.ShowUpdate(latest,updateError);
@@ -134,14 +163,15 @@ namespace HuaZhi
 
         void Updated()
         {
-            explain.ShortcutKeyDisplayString = settings.Hotkey;
-            tray.Text = "划知  ·  " + settings.Hotkey + "  框选解读";
+            menu.Explain.ShortcutKeyDisplayString = settings.Hotkey;
+            tray.Text = "划知 · 单击打开，双击框选\n快捷键：" + settings.Hotkey;
         }
 
         void ShowSettings(string warning)
         {
+            singleClick.Stop();
             if (state.Selecting || exiting) return;
-            if (editor != null) { editor.View.Activate(); return; }
+            if (editor != null) { editor.BringForward(); return; }
             if (notes != null) notes.View.Close();
             if (prompt != null) prompt.View.Close();
             if (answer != null) answer.View.Close();
@@ -152,6 +182,8 @@ namespace HuaZhi
                 Updated();
                 tray.ShowBalloonTip(3000, "划知已就绪", "按 " + settings.Hotkey + " 拖选，回车直接解释，也可以先输入问题。", ToolTipIcon.None);
             },null,ExitThread);
+            editor.RequestingModels += PrioritizeInput;
+            editor.RetryUpdate += CheckUpdates;
             if (latest != null || updateError != null) editor.ShowUpdate(latest,updateError);
             if (warning.Length != 0) editor.Warn(warning);
             editor.View.Closed += delegate { editor = null; };
@@ -160,9 +192,11 @@ namespace HuaZhi
 
         void Choose()
         {
+            singleClick.Stop();
             if (state.Selecting || exiting) return;
-            if (editor != null) { editor.View.Activate(); return; }
+            if (editor != null && !editor.CloseForSelection()) return;
             if (!state.BeginSelection(settings)) { ShowSettings(""); return; }
+            PrioritizeInput();
             if (notes != null) notes.View.Close();
             Bitmap cut = null;
             try
@@ -171,7 +205,7 @@ namespace HuaZhi
                 if (answer != null) answer.View.Close();
                 menu.Close();
                 Rectangle area;
-                cut = Selection.Pick(out area);
+                cut = pick(out area);
                 if (cut == null || exiting) return;
                 prompt = new QuestionWindow(cut, Explain, settings.SmartSearch);
                 cut = null; // The input window owns the crop until submit or cancellation.
@@ -230,7 +264,9 @@ namespace HuaZhi
             if (disposing && !exiting)
             {
                 exiting = true;
+                singleClick.Dispose();
                 if (updateCheck != null) updateCheck.Cancel();
+                if (updateHandler != null) updateHandler.Dispose();
                 Application.Idle -= Start;
                 hotkeys.Dispose();
                 if (notes != null || prompt != null || answer != null || editor != null) ClosePanels();
