@@ -168,8 +168,7 @@ namespace HuaZhi
             turn.Report("正在搜索…");
             var results = await search.FindAsync(turn.Query,ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            turn.Sources.AddRange(results);
-            turn.Report("正在核对来源…");
+            turn.Found(results);
             var messages = conversation.Messages(settings.Format,question,turn.SummaryRules());
             messages.Add(new { role = "user", content = turn.Evidence() });
             var final = new SearchTurn(false);

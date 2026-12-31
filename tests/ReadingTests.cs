@@ -163,5 +163,20 @@ namespace HuaZhi
             ArrangeReader(viewer);
             Equal(true,Math.Abs(ReadingTop(viewer,"打印任务 11")-before)<2);
         }
+
+        static void TestWrappedBoldClosingMarkerLocatesLastRenderedLine()
+        {
+            var viewer=Reader(338);
+            foreach (string end in new[]{"最后一项","`jobs[0]`","$x_i^2$"})
+            {
+                var input="**"+new string('队',510)+end+"**\n接着打印。";
+                var mark=AnswerText.Render(viewer.Document.Blocks,input,input.IndexOf("**\n",StringComparison.Ordinal));
+                ArrangeReader(viewer);
+                var last=viewer.Document.Blocks.FirstBlock.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
+                var line=last.GetCharacterRect(LogicalDirection.Backward);
+                Equal(true,line.Top>300);
+                Equal(true,mark!=null && Math.Abs(mark.GetCharacterRect(LogicalDirection.Forward).Top-line.Top)<12);
+            }
+        }
     }
 }

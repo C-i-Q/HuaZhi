@@ -19,7 +19,7 @@ namespace HuaZhi
         FitCompanion fitPanel;
         const uint KeepOrder = 0x0214; // NOZORDER | NOACTIVATE | NOOWNERZORDER
         const uint NoSize = 0x0001, MoveOnly = KeepOrder | NoSize;
-        Rectangle lastWork;
+        Rectangle fittedWork;
         Point grab;
         bool dragging, positioning;
         HwndSource panelSource;
@@ -122,7 +122,7 @@ namespace HuaZhi
             moving = sizing = false;
             companion = panel;
             fitPanel = fit;
-            lastWork = panel == IntPtr.Zero ? Rectangle.Empty : Screen.FromHandle(panel).WorkingArea;
+            fittedWork = panel == IntPtr.Zero ? Rectangle.Empty : Screen.FromHandle(panel).WorkingArea;
             panelSource = panel == IntPtr.Zero ? null : HwndSource.FromHwnd(panel);
             if (panelSource!=null) panelSource.AddHook(PanelMessage);
         }
@@ -177,7 +177,9 @@ namespace HuaZhi
             {
                 if (target.Location!=Location && !SetWindowPos(Handle,IntPtr.Zero,target.X,target.Y,0,0,MoveOnly)) return;
                 lastPanel = next;
-                lastWork = work;
+                // A native panel drag moves only the image here. If we crossed displays,
+                // the next image drag still needs to restore or constrain the panel's size.
+                if (work!=fittedWork) fittedWork=Rectangle.Empty;
             }
             finally { positioning=false; }
         }
@@ -211,7 +213,7 @@ namespace HuaZhi
             if (panel.IsEmpty || positioning) return;
             Size actual = panel.Size;
             Action<bool> finish = null;
-            if (fitPanel != null && lastWork != work)
+            if (fitPanel != null && fittedWork != work)
             {
                 var center = new Point(work.Left + work.Width / 2,work.Top + work.Height / 2);
                 uint dpi, dpiY;
@@ -226,7 +228,7 @@ namespace HuaZhi
             try
             {
                 moved = position == null ? ApplyMove(next,linked,panelFlags) : position(next,linked,panelFlags);
-                if (moved) lastWork = work;
+                if (moved) fittedWork = work;
             }
             finally
             {

@@ -181,6 +181,13 @@ namespace HuaZhi
                             Equal(next,panel.Preview.Bounds);
                             Equal(true,input.IsKeyboardFocused);
                         }
+                        // The panel, still temporarily constrained by the smaller work area,
+                        // leads the return trip. The next picture drag must restore the normal
+                        // size and WPF minimums instead of accepting the temporary size as manual.
+                        var panelHandle = new WindowInteropHelper(panel.View).Handle;
+                        SendMessage(panelHandle,0x0231,IntPtr.Zero,IntPtr.Zero);
+                        PanelStep(panelHandle,Translate(WindowBounds(panel.View),18,12));
+                        SendMessage(panelHandle,0x0232,IntPtr.Zero,IntPtr.Zero);
                         panel.Preview.MoveTogether(next,work);
                         panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                         Equal(before.Size,WindowBounds(panel.View).Size);

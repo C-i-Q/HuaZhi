@@ -103,5 +103,27 @@ namespace HuaZhi
                 Equal(false,Field<Button>(w,"Copy").IsEnabled);
             }
         }
+
+        static void TestCloseWhileSecondBatchIsQueuedReleasesTheTranscript()
+        {
+            using (var stream=new PausedAnswerStream(ResponseDelta("已显示"),ResponseDelta("待显示"),ResponseEnd))
+            using (var chat=new Chat(new EndpointStub { Reply=n=>StreamReply(stream) }))
+            {
+                var panel=new AnswerWindow(Responses(),chat,()=>{});
+                var w=panel.View;
+                panel.Begin(new Bitmap(35,28));
+                PumpUntil(()=>TranscriptText(w).Contains("已显示"));
+                stream.Resume();
+                stream.WaitForPause(1);
+                Equal("已显示",TranscriptText(w).Trim());
+                w.Close();
+                // Use the same dispatcher and a later timer as a barrier for any leaked tick.
+                var barrier=new DispatcherTimer(DispatcherPriority.ContextIdle,w.Dispatcher) { Interval=TimeSpan.FromMilliseconds(40) };
+                barrier.Tick+=delegate { barrier.Stop(); };
+                barrier.Start();
+                PumpUntil(()=>!barrier.IsEnabled);
+                Equal("",TranscriptText(w).Trim());
+            }
+        }
     }
 }

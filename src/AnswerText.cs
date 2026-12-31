@@ -47,12 +47,24 @@ namespace HuaZhi
                 }
             }
 
-            public void Locate(TextElement element, int index=0)
+            public void Locate(TextElement element, int index=0, bool closingMarker=false)
             {
                 if (target!=null) return;
+                // A closing delimiter can start a wrapped line. Stay at the last rendered
+                // character even when the bold span ends in code or typeset math.
+                if (closingMarker)
+                {
+                    while (element is Span && ((Span)element).Inlines.LastInline!=null)
+                        element=((Span)element).Inlines.LastInline;
+                    index=int.MaxValue;
+                }
                 target=element;
                 var run=element as Run;
-                if (run!=null) offset=Math.Max(0,Math.Min(index,run.Text.Length-1));
+                if (run!=null)
+                {
+                    offset=Math.Max(0,Math.Min(index,run.Text.Length-1));
+                    if (offset>0 && char.IsLowSurrogate(run.Text[offset])) offset--;
+                }
             }
 
             public TextPointer Position()
@@ -396,7 +408,7 @@ namespace HuaZhi
                     if (column>=literal && column<index) mark.Locate(inlines.LastInline,column-literal);
                 }
                 inlines.Add(styled);
-                if (column>=index && column<close+length) mark.Locate(styled,column-start);
+                if (column>=index && column<close+length) mark.Locate(styled,column-start,column>=close);
                 literal = index = close + length;
             }
             if (literal < text.Length)

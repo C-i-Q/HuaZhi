@@ -53,6 +53,7 @@ namespace HuaZhi
         readonly FrameworkElement reading;
         readonly StringBuilder response = new StringBuilder();
         AnswerStream delivery;
+        SearchTurn activeTurn;
         Task<Conversation> conversation;
         string pending = Conversation.Intro;
         string heading;
@@ -128,6 +129,7 @@ namespace HuaZhi
                 CloseStream(false);
                 owner.Stop();
                 ClearSources();
+                activeTurn = null;
                 conversation = null;
                 quote = null;
                 SetDraftQuote(null);
@@ -358,7 +360,7 @@ namespace HuaZhi
             Error("");
             Dispatcher ui = View.Dispatcher;
             var stream = delivery = new AnswerStream(ui,Append);
-            var turn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
+            var turn = activeTurn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
                 if (owner.Current(attempt)) { waiting.Text=phase; SetStatus(phase); }
             }),quote==null ? null : quickRequest ? "" : heading);
             Task.Run(async delegate {
@@ -388,7 +390,6 @@ namespace HuaZhi
                             CloseStream(true);
                             if (answer != null) context.Remember(prompt, answer);
                             bool searched = turn.Sources.Count > 0;
-                            if (searched) ShowSources(turn);
                             if (searched && answer==null) error="已找到来源，未完成汇总。"+error;
                             End(answer==null ? "回答中断" : searched ? "已联网" : "已回答",error,answer!=null);
                         }
@@ -422,6 +423,8 @@ namespace HuaZhi
 
         void End(string label, string error, bool success, bool stopped = false)
         {
+            if (activeTurn!=null && activeTurn.Sources.Count>0) ShowSources(activeTurn);
+            activeTurn = null;
             web.IsEnabled = true;
             Get<Border>("StatusBadge").Tag = success ? "Ready" : stopped ? "Stopped" : "Error";
             SetStatus(label);

@@ -15,7 +15,10 @@ namespace HuaZhi
         readonly StringBuilder prefix = new StringBuilder();
         bool direct, required;
         public readonly bool Enabled;
-        public readonly List<WebSource> Sources = new List<WebSource>();
+        // Publish the completed result list once. Stop may inspect it on the UI thread while
+        // the worker is still receiving the summary. Neither side edits it after publication.
+        volatile List<WebSource> sources = new List<WebSource>();
+        public List<WebSource> Sources { get { return sources; } }
         public string Query { get; private set; }
 
         public SearchTurn(bool enabled, Action<string> onProgress = null, string writtenQuestion = null)
@@ -26,6 +29,12 @@ namespace HuaZhi
         }
 
         public void Report(string text) { if (progress != null) progress(text); }
+
+        public void Found(List<WebSource> results)
+        {
+            sources = results;
+            Report("正在核对来源…");
+        }
 
         public string Instructions(string question)
         {

@@ -86,6 +86,42 @@ namespace HuaZhi
             }
         }
 
+        static void TestStoppingSummaryKeepsItsSourcesUntilTheNextAttempt()
+        {
+            foreach (bool hasText in new[]{false,true})
+            using (var stream=new PausedAnswerStream(hasText ? ResponseDelta("下载入口 [1]") : ": pending\n\n",ResponseEnd))
+            {
+                var http=new EndpointStub { Reply=n=>n==1 ? StreamResult(ResponseDelta("<search>Python release</search>")+ResponseEnd) :
+                    n==2 ? StreamReply(stream) : StreamResult(ResponseDelta("换个方式解释")+ResponseEnd) };
+                var feed=new FeedStub();
+                using (var chat=new Chat(http,feed))
+                {
+                    var panel=new AnswerWindow(Responses(),chat,()=>{},null,true);
+                    var w=panel.View;
+                    try
+                    {
+                        panel.Begin(new Bitmap(38,28),"查一下 Python 下载页");
+                        stream.WaitForPause(); // The network has completed its lookup; the UI can still be behind.
+                        Click(w,"Action");
+                        Equal("已停止",Field<TextBlock>(w,"Status").Text);
+                        var menu=Field<Button>(w,"Sources");
+                        Equal(Visibility.Visible,menu.Visibility);
+                        Equal(2,menu.ContextMenu.Items.Count);
+                        Equal(hasText,TranscriptText(w).Contains("下载入口 [1]"));
+                        Field<CheckBox>(w,"Web").IsChecked=false;
+                        Click(w,"Action");
+                        WaitForAnswer(w);
+                        Equal(3,http.Calls);
+                        Equal(1,feed.Calls);
+                        Equal(null,menu.ContextMenu);
+                        Equal(Visibility.Collapsed,menu.Visibility);
+                        Equal(false,TranscriptText(w).Contains("来源 2") || http.Request.Contains("下载入口 [1]"));
+                    }
+                    finally { w.Close(); }
+                }
+            }
+        }
+
         static void TestWebErrorLetsUserDisableAndRetry()
         {
             var http = new EndpointStub { Reply = n => n==1 ? Chunks("<search>Python release</search>") : Chunks("直接回答") };
