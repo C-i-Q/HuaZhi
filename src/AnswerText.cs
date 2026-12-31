@@ -39,11 +39,13 @@ namespace HuaZhi
                 if (string.IsNullOrWhiteSpace(content)) continue;
 
                 char fence = content[0];
-                int fenceLength = FenceLength(line);
+                int fenceLength = FenceLength(content);
                 if (fenceLength > 0)
                 {
                     int close = index + 1;
-                    while (close < lines.Length && !ClosesFence(lines[close], fence, fenceLength)) close++;
+                    // A list item's fence may be indented further than an ordinary top-level fence.
+                    int indent = Math.Max(3, line.Length - content.Length);
+                    while (close < lines.Length && !ClosesFence(lines[close], fence, fenceLength, indent)) close++;
                     if (close == lines.Length)
                     {
                         AddLiteralLines(NewParagraph(document), lines, index, close);
@@ -64,7 +66,7 @@ namespace HuaZhi
                 if (content.TrimEnd() == "$$")
                 {
                     int close = index + 1;
-                    while (close < lines.Length && lines[close].Trim() != "$$" && FenceLength(lines[close]) == 0) close++;
+                    while (close < lines.Length && lines[close].Trim() != "$$" && FenceLength(lines[close].TrimStart()) == 0) close++;
                     if (close < lines.Length && lines[close].Trim() == "$$")
                     {
                         var paragraph = NewParagraph(document);
@@ -113,20 +115,18 @@ namespace HuaZhi
             return paragraph;
         }
 
-        static int FenceLength(string line)
+        static int FenceLength(string content)
         {
-            int start = 0;
-            while (start < 3 && start < line.Length && line[start] == ' ') start++;
-            if (start == line.Length || (line[start] != '`' && line[start] != '~')) return 0;
-            int count = MarkerLength(line, start);
-            if (count < 3 || (line[start] == '`' && line.IndexOf('`', start + count) >= 0)) return 0;
+            if (content.Length == 0 || (content[0] != '`' && content[0] != '~')) return 0;
+            int count = MarkerLength(content, 0);
+            if (count < 3 || (content[0] == '`' && content.IndexOf('`', count) >= 0)) return 0;
             return count;
         }
 
-        static bool ClosesFence(string line, char fence, int count)
+        static bool ClosesFence(string line, char fence, int count, int indent)
         {
             int start = 0;
-            while (start < 3 && start < line.Length && line[start] == ' ') start++;
+            while (start < indent && start < line.Length && char.IsWhiteSpace(line[start])) start++;
             if (line.Length - start < count || line[start] != fence) return false;
             int length = MarkerLength(line, start);
             return length >= count && string.IsNullOrWhiteSpace(line.Substring(start + length));
@@ -260,7 +260,13 @@ namespace HuaZhi
         {
             for (int index = text.IndexOfAny(BoldStops, start); index >= 0; index = text.IndexOfAny(BoldStops, index))
             {
-                if (text[index] == '*') return index;
+                if (text[index] == '*')
+                {
+                    // A lone multiplication sign in a formula cannot end a bold span.
+                    if (index + 1 < text.Length && text[index + 1] == '*') return index;
+                    index++;
+                    continue;
+                }
                 int length = MarkerLength(text, index);
                 int close = codeEnds[index];
                 index = !Escaped(text, index) && close > index + length ? close + length : index + length;

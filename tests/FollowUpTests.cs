@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Web.Script.Serialization;
 using System.Collections.Generic;
 using Point = System.Windows.Point;
@@ -71,6 +72,46 @@ namespace HuaZhi
                     }
                     finally { w.Close(); }
                 }
+            }
+        }
+
+        // Reproduce both parts of a WPF double click without moving the system pointer.
+        static void QuickMouseClick(Window w,string action,int clicks)
+        {
+            var args=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left) {
+                RoutedEvent=UIElement.PreviewMouseLeftButtonDownEvent
+            };
+            typeof(MouseButtonEventArgs).GetProperty("ClickCount").SetValue(args,clicks,null);
+            Field<Button>(w,action).RaiseEvent(args);
+            if (!args.Handled) Click(w,action);
+        }
+
+        static void TestQuickDoubleClickNeverRepeatsAfterFastReply()
+        {
+            var http=new EndpointStub();
+            using (var chat=new Chat(http))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(40,30));
+                    WaitForAnswer(w);
+                    int expected=1;
+                    foreach (string action in new[]{"Detailed","Example"})
+                    {
+                        QuickMouseClick(w,action,1);
+                        WaitForAnswer(w);
+                        Equal(++expected,http.Calls);
+                        QuickMouseClick(w,action,2);
+                        WaitForAnswer(w);
+                        Equal(expected,http.Calls);
+                        QuickMouseClick(w,action,1);
+                        WaitForAnswer(w);
+                        Equal(++expected,http.Calls);
+                    }
+                }
+                finally { w.Close(); }
             }
         }
 

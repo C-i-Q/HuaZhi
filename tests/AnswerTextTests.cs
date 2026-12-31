@@ -72,6 +72,29 @@ namespace HuaZhi
             Equal("下文", AnswerRangeText(paragraphs[2]));
         }
 
+        static void TestAnswerTextKeepsListCodeIndentationAndNestedFenceText()
+        {
+            const string code="    if ready:\r\n        print('go')\r\n        ```\r\n    done()";
+            var document=RenderAnswerText("10. 运行示例\n    ```python\n"+code+"\n    ```\n11. 检查结果");
+            var paragraphs=document.Blocks.Cast<Paragraph>().ToArray();
+            Equal(3,paragraphs.Length);
+            Equal(true,paragraphs[1].FontFamily.Source.Contains("Consolas"));
+            Equal(code,AnswerRangeText(paragraphs[1]));
+            string unfinished="    ```python\r\n    if ready:\r\n        print('go')";
+            var incomplete=RenderAnswerText("10. 运行示例\n"+unfinished);
+            Equal(unfinished,AnswerRangeText(incomplete.Blocks.LastBlock));
+        }
+
+        static void TestAnswerTextMultiplicationKeepsBoldFormulaIntact()
+        {
+            var doc=RenderAnswerText("**乘积 $a*b_i$**，然后运行 `a**2`。");
+            var p=(Paragraph)doc.Blocks.FirstBlock;
+            Equal("乘积 a*bi，然后运行 a**2。",AnswerRangeText(p));
+            Equal(true,p.Inlines.FirstInline is Bold);
+            var math=((Bold)p.Inlines.FirstInline).Inlines.OfType<Span>().Single();
+            Equal(BaselineAlignment.Subscript,math.Inlines.LastInline.BaselineAlignment);
+        }
+
         static void TestAnswerTextRendersInlineAndDisplayMath()
         {
             var document = RenderAnswerText("公式 $x_i^2 \\le \\alpha$。\n$$\na_{12} \\times b^3\n$$\n也可写成 $$E=mc^2$$。");

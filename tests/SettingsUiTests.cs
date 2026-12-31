@@ -128,6 +128,29 @@ namespace HuaZhi
             finally { w.Close(); }
         }
 
+        static void TestEquivalentUrlEditKeepsChosenFormatAndConnectionDraft()
+        {
+            Settings saved=null;
+            var w=new SettingsWindow(new Settings(),s=>saved=s).View;
+            try
+            {
+                var address=Field<TextBox>(w,"Address");
+                var format=Field<ComboBox>(w,"Format");
+                address.Text=Service+"/responses";
+                Equal(1,format.SelectedIndex);
+                format.SelectedIndex=0;
+                Field<PasswordBox>(w,"Password").Password=Fake;
+                Field<TextBox>(w,"Model").Text="my-draft";
+                address.Text+="/";
+                Equal(0,format.SelectedIndex);
+                Equal("my-draft",Field<TextBox>(w,"Model").Text);
+                Click(w,"Save");
+                Equal(Service+"/chat/completions",saved.Endpoint.AbsoluteUri);
+                Equal(Fake,saved.ResolveKey());
+            }
+            finally { w.Close(); }
+        }
+
         static void TestBaseUrlGuideKeepsCustomPathsAndSavedProfilesPrivate()
         {
             const string special="https://responses/team/responses/private";

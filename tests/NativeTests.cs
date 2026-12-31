@@ -310,6 +310,7 @@ namespace HuaZhi
             }
             CheckSettingsActions();
             CheckShortcutActions();
+            heldFetch();
             var editor = new SettingsWindow(new Settings(), s => {});
             editor.ShowNear(null);
             try
@@ -326,6 +327,40 @@ namespace HuaZhi
                 Equal(true, work.Contains(actual));
             }
             finally { editor.View.Close(); }
+        }
+
+        static void heldFetch()
+        {
+            var pending=new PendingRead();
+            var stub=new CatalogStub { Reply=()=>new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) {
+                Content=new System.Net.Http.StreamContent(pending) } };
+            var panel=new SettingsWindow(Config(),s=>{},new SettingsClient(stub));
+            panel.ShowNear(null);
+            var w=panel.View;
+            try
+            {
+                var hwnd=new WindowInteropHelper(w).Handle;
+                var fetch=Field<Button>(w,"FetchModels");
+                var check=Field<Button>(w,"CheckUpdate");
+                int released=0;
+                w.PreviewKeyUp+=(s,e)=>{ if (e.Key==System.Windows.Input.Key.Enter) released++; };
+                fetch.Focus();
+                PumpUntil(()=>fetch.IsKeyboardFocused);
+                PostMessage(hwnd,0x100,(IntPtr)13,(IntPtr)1);
+                PumpUntil(()=>pending.Started.IsSet);
+                PostMessage(hwnd,0x100,(IntPtr)13,(IntPtr)0x40000001);
+                PostMessage(hwnd,0x101,(IntPtr)13,(IntPtr)0xc0000001L);
+                PumpUntil(()=>released==1);
+                Equal(false,check.IsEnabled);
+                Equal(false,pending.Released);
+                Equal(1,stub.Calls);
+                PostMessage(hwnd,0x100,(IntPtr)13,(IntPtr)1);
+                PostMessage(hwnd,0x101,(IntPtr)13,(IntPtr)0xc0000001L);
+                PumpUntil(()=>released==2 && pending.Released && check.IsEnabled);
+                Equal(1,stub.Calls);
+                Console.WriteLine("Model lookup: held Enter sent once, next press cancelled.");
+            }
+            finally { w.Close(); }
         }
 
         static void CheckShortcutActions()

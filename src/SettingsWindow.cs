@@ -56,10 +56,19 @@ namespace HuaZhi
             bool detecting = false;
             address.IsKeyboardFocusWithinChanged += delegate { AddressGuide(); };
             address.TextChanged += delegate {
-                InvalidateModels();
+                string previous = serviceAddress;
+                var previousFormat = detectedFormat;
                 detectedFormat = null;
                 serviceAddress = string.IsNullOrWhiteSpace(address.Text) ? original.Address :
                     Settings.ReadAddressInput(address.Text,out detectedFormat);
+                // Formatting changes such as a trailing slash do not replace a manual choice or a draft.
+                if (serviceAddress.Length > 0 && serviceAddress == previous && previousFormat == detectedFormat)
+                {
+                    AddressGuide();
+                    Refresh();
+                    return;
+                }
+                InvalidateModels();
                 detecting = true;
                 try { format.SelectedIndex = (int)(detectedFormat ?? manualFormat); }
                 finally { detecting = false; }
@@ -84,7 +93,9 @@ namespace HuaZhi
                 notes.View.Owner = View;
                 notes.ShowNear(null);
             };
-            ButtonNamed("FetchModels").Click += delegate { FetchModels(); };
+            var fetch = ButtonNamed("FetchModels");
+            fetch.PreviewKeyDown += (s,e) => { if (e.Key == Key.Enter && e.IsRepeat) e.Handled = true; };
+            fetch.Click += delegate { FetchModels(); };
             ButtonNamed("CheckUpdate").Click += delegate {
                 if (Get<TextBlock>("UpdateStatus").Text.Length == 0) return;
                 if (update == null && RetryUpdate != null) { RetryUpdate(); return; }

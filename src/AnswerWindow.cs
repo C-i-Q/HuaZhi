@@ -77,6 +77,9 @@ namespace HuaZhi
             send = ButtonNamed("Send");
             detailed = ButtonNamed("Detailed");
             example = ButtonNamed("Example");
+            // A fast reply can restore both buttons between the two presses of a double click.
+            foreach (var quick in new[] { detailed, example })
+                quick.PreviewMouseLeftButtonDown += (s,e) => { if (e.ClickCount > 1) e.Handled = true; };
             detailed.Click += delegate { Ask("请结合原选区详细解释刚才的回答。分步说明关键依据和中间过程，着重讲清容易卡住的地方。", "详细解释"); };
             example.Click += delegate { Ask("请围绕刚才的回答举一个具体的例子。把例子里的每一步和选区中的关键点对应起来，说明最后的结果。", "举个例子"); };
             Get<DockPanel>("Tools").SizeChanged += (s,e) => {
