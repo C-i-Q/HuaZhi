@@ -46,7 +46,7 @@ namespace HuaZhi
         readonly AnswerTranscript transcript;
         readonly TextBox question;
         readonly TextBlock status, waiting;
-        readonly Button copy, action, send, reselect, sources, detailed, example;
+        readonly Button copy, action, send, reselect, sources, detailed, example, attach;
         readonly CheckBox web;
         readonly FrameworkElement reading;
         readonly StringBuilder response = new StringBuilder();
@@ -54,8 +54,8 @@ namespace HuaZhi
         Task<Conversation> conversation;
         string pending = Conversation.Intro;
         string heading;
-        AnswerQuote quote;
-        bool selectionError, selectionActions, copied, restoredQuestion;
+        AnswerQuote quote, draftQuote;
+        bool selectionError, selectionActions, copied, restoredQuestion, quickRequest;
 
         bool HasImage { get { return conversation != null && !conversation.IsFaulted; } }
 
@@ -86,6 +86,7 @@ namespace HuaZhi
             send = ButtonNamed("Send");
             detailed = ButtonNamed("Detailed");
             example = ButtonNamed("Example");
+            attach = ButtonNamed("Quote");
             // A double click must not repeat a quick action or turn Stop into Retry.
             foreach (var quick in new[] { detailed, example, action })
             {
@@ -94,11 +95,18 @@ namespace HuaZhi
             }
             detailed.Click += delegate { Ask(detailed); };
             example.Click += delegate { Ask(example); };
+            attach.Click += delegate {
+                if (owner.Busy || attach.Visibility!=Visibility.Visible || output.Selection.IsEmpty) return;
+                var selected = ReadSelection();
+                if (selected==null) return;
+                SetDraftQuote(selected);
+                output.Selection.Select(output.Selection.End,output.Selection.End);
+                question.Focus();
+            };
+            ButtonNamed("RemoveQuote").Click += delegate { SetDraftQuote(null); question.Focus(); };
             output.SelectionChanged += delegate { UpdateQuickActions(); };
             Get<DockPanel>("Tools").SizeChanged += (s,e) => {
-                if (!e.WidthChanged) return;
-                Get<TextBlock>("CopyText").Visibility = Get<TextBlock>("ReselectText").Visibility =
-                    e.NewSize.Width < 394 ? Visibility.Collapsed : Visibility.Visible;
+                if (e.WidthChanged) FitTools(e.NewSize.Width);
             };
             copy.IsEnabled = false;
             Button pin = ButtonNamed("Pin");
@@ -117,6 +125,7 @@ namespace HuaZhi
                 ClearSources();
                 conversation = null;
                 quote = null;
+                SetDraftQuote(null);
                 pending = heading = null;
                 response.Clear();
                 transcript.Clear();
@@ -146,7 +155,7 @@ namespace HuaZhi
                 {
                     // Only remove a prefill that the reader has not touched. A custom draft
                     // neither replaces the retried prompt nor gets sent with it.
-                    if (restoredQuestion) question.Clear();
+                    if (restoredQuestion) { question.Clear(); SetDraftQuote(null); }
                     Run();
                 }
             };
@@ -159,6 +168,7 @@ namespace HuaZhi
 
         public void Begin(Bitmap cut, string initial = Conversation.Intro)
         {
+            quickRequest = false;
             pending = initial;
             heading = initial == Conversation.Intro ? null : initial;
             // Encoding belongs to this selection, not the first network attempt. An immediate
@@ -171,14 +181,52 @@ namespace HuaZhi
         {
             send.IsEnabled = !owner.Busy && HasImage && !string.IsNullOrWhiteSpace(question.Text);
             var hint = Get<TextBlock>("Placeholder");
-            hint.Text = owner.Busy ? "可先写下追问…" : action.Visibility==Visibility.Visible ? "换个问题，或点重试…" : "继续追问…";
+            hint.Text = draftQuote!=null ? "针对引用内容提问…" : owner.Busy ? "可先写下追问…" :
+                action.Visibility==Visibility.Visible ? "换个问题，或点重试…" : "继续追问…";
             hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void FitTools(double width)
+        {
+            bool selecting = attach.Visibility==Visibility.Visible;
+            Get<TextBlock>("CopyText").Visibility = Get<TextBlock>("ReselectText").Visibility =
+                width < (selecting ? 470 : 394) ? Visibility.Collapsed : Visibility.Visible;
+            Get<FrameworkElement>("DetailedGlyph").Visibility = Get<FrameworkElement>("ExampleGlyph").Visibility =
+                Get<FrameworkElement>("QuoteGlyph").Visibility = selecting && width<346 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        AnswerQuote ReadSelection()
+        {
+            var selected = new AnswerQuote(output.Selection,question.MaxLength);
+            if (selected.Text.Length>0 && selected.Text.Length<=question.MaxLength) return selected;
+            selectionError = true;
+            Error(selected.Text.Length == 0 ? "请选择要追问的文字。" : "请选中不超过 " + question.MaxLength + " 个字符再追问。");
+            return null;
+        }
+
+        // The draft is independent of both the current selection and the snapshot held for Retry.
+        void SetDraftQuote(AnswerQuote value)
+        {
+            if (draftQuote==value) return;
+            restoredQuestion = false;
+            draftQuote = value;
+            var preview = Get<TextBlock>("QuotePreview");
+            preview.Inlines.Clear();
+            if (value!=null) value.AddPreview(preview.Inlines,preview.FontSize);
+            Get<Border>("QuoteDraft").Visibility = value==null ? Visibility.Collapsed : Visibility.Visible;
+            RefreshInput();
         }
 
         void UpdateQuickActions()
         {
             if (selectionError) { Error(""); selectionError = false; }
             bool selected = !output.Selection.IsEmpty;
+            var visibility = selected && detailed.Visibility==Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            if (attach.Visibility!=visibility)
+            {
+                attach.Visibility=visibility;
+                FitTools(Get<DockPanel>("Tools").ActualWidth);
+            }
             if (selectionActions == selected) return;
             selectionActions = selected;
             var explain = Get<TextBlock>("DetailedLabel");
@@ -195,28 +243,23 @@ namespace HuaZhi
         {
             if (owner.Busy || !HasImage) return;
             if (quick == null ? !send.IsEnabled : quick.Visibility != Visibility.Visible) return;
-            AnswerQuote selected = null;
-            if (quick != null && !output.Selection.IsEmpty)
-            {
-                selected = new AnswerQuote(output.Selection,question.MaxLength);
-                if (selected.Text.Length == 0 || selected.Text.Length > question.MaxLength)
-                {
-                    selectionError = true;
-                    Error(selected.Text.Length == 0 ? "请选择要追问的文字。" : "请选中不超过 " + question.MaxLength + " 个字符再追问。");
-                    return;
-                }
-            }
-            quote = selected;
             if (quick == null)
             {
-                heading = pending = question.Text.Trim();
+                quote = draftQuote;
+                heading = question.Text.Trim();
+                pending = quote==null ? heading : Conversation.QuotedQuestion(heading,quote.Text);
+                SetDraftQuote(null);
                 question.Clear();
             }
             else
             {
+                AnswerQuote selected = null;
+                if (!output.Selection.IsEmpty && (selected=ReadSelection())==null) return;
+                quote = selected;
                 pending = Conversation.QuickQuestion(quick == example,quote == null ? null : quote.Text);
                 heading = quick == example ? "举个例子" : quote == null ? "详细解释" : "解释";
             }
+            quickRequest = quick != null;
             Run();
         }
 
@@ -280,7 +323,7 @@ namespace HuaZhi
             status.Text = settings.Thinking ? "正在思考…" : "正在解读…";
             waiting.Text = heading == null ? "正在读图…" : "正在回答…";
             reading.Visibility = heading == null ? Visibility.Visible : Visibility.Collapsed;
-            detailed.Visibility = example.Visibility = Visibility.Collapsed;
+            detailed.Visibility = example.Visibility = attach.Visibility = Visibility.Collapsed;
             reselect.Visibility = Visibility.Collapsed;
             action.Content = "停止";
             action.ToolTip = "停止生成，保留已收到的内容";
@@ -296,7 +339,7 @@ namespace HuaZhi
             var stream = delivery = new AnswerStream(ui,Append);
             var turn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
                 if (owner.Current(attempt)) status.Text = waiting.Text = phase;
-            }),quote != null);
+            }),quote==null ? null : quickRequest ? "" : heading);
             Task.Run(async delegate {
                 string answer = null, error = "";
                 Conversation context = null;
@@ -371,10 +414,11 @@ namespace HuaZhi
             detailed.Visibility = example.Visibility = success ? Visibility.Visible : Visibility.Collapsed;
             UpdateQuickActions();
             question.IsEnabled = HasImage;
-            if (!success && HasImage && question.Text.Length==0 && heading!=null && heading==pending)
+            if (!success && HasImage && !quickRequest && question.Text.Length==0 && draftQuote==null && heading!=null)
             {
                 question.Text = heading;
                 question.CaretIndex = heading.Length;
+                SetDraftQuote(quote);
                 restoredQuestion = true;
             }
             RefreshInput();

@@ -61,6 +61,12 @@ namespace HuaZhi
         public void AddCaption(Paragraph title)
         {
             title.Inlines.Add(new Run(" · “"));
+            AddPreview(title.Inlines,title.FontSize);
+            title.Inlines.Add(new Run("”"));
+        }
+
+        public void AddPreview(InlineCollection inlines, double size)
+        {
             int remaining = 48;
             for (int i=0; i<parts.Count; i++)
             {
@@ -69,11 +75,11 @@ namespace HuaZhi
                 if (i==0) text = text.TrimStart();
                 if (i==parts.Count-1) text = text.TrimEnd();
                 if (text.Length==0) continue;
-                if (remaining<=0) { title.Inlines.Add(new Run("…")); break; }
+                if (remaining<=0) { inlines.Add(new Run("…")); break; }
                 if (part.Math)
                 {
                     // Typeset only known math. Do not interpret literal Markdown selected inside code.
-                    title.Inlines.Add(FormulaText.Format(text,title.FontSize));
+                    inlines.Add(FormulaText.Format(text,size));
                 }
                 else
                 {
@@ -81,14 +87,13 @@ namespace HuaZhi
                     if (text.Length>remaining)
                     {
                         if (char.IsHighSurrogate(text[remaining-1])) remaining--;
-                        title.Inlines.Add(new Run(text.Substring(0,remaining)+"…"));
+                        inlines.Add(new Run(text.Substring(0,remaining)+"…"));
                         break;
                     }
-                    title.Inlines.Add(new Run(text));
+                    inlines.Add(new Run(text));
                 }
                 remaining -= text.Length;
             }
-            title.Inlines.Add(new Run("”"));
         }
     }
 }

@@ -20,7 +20,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <DockPanel Margin="20,12,12,12">
                 <Button x:Name="Close" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE8BB;" ToolTip="结束对话 (Esc)" AutomationProperties.Name="结束对话"/>
@@ -53,14 +53,20 @@
             <DockPanel x:Name="Tools" Grid.Row="3" Margin="17,6,13,9" LastChildFill="False">
                 <Button x:Name="Detailed" Style="{StaticResource FollowUp}" Visibility="Collapsed" ToolTip="分步讲解上一条回答，选中文字可单独解释" AutomationProperties.Name="详细解释">
                     <StackPanel Orientation="Horizontal">
-                        <Path Data="M1,2 H13 M1,7 H13 M1,12 H8" Stroke="{StaticResource Green}" StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,6,1"/>
+                        <Path x:Name="DetailedGlyph" Data="M1,2 H13 M1,7 H13 M1,12 H8" Stroke="{StaticResource Green}" StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,6,1"/>
                         <TextBlock x:Name="DetailedLabel" Text="详细解释"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="Example" Style="{StaticResource FollowUp}" Visibility="Collapsed" Margin="6,0,0,0" ToolTip="为上一条回答举例，选中文字可单独举例" AutomationProperties.Name="举个例子">
                     <StackPanel Orientation="Horizontal">
-                        <Path Data="M4,11 C4,9 1.5,8.5 1.5,5 A5,5 0 1 1 11.5,5 C11.5,8.5 9,9 9,11 Z M5,14 H8" Stroke="{StaticResource Green}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                        <Path x:Name="ExampleGlyph" Data="M4,11 C4,9 1.5,8.5 1.5,5 A5,5 0 1 1 11.5,5 C11.5,8.5 9,9 9,11 Z M5,14 H8" Stroke="{StaticResource Green}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,1,6,0"/>
                         <TextBlock x:Name="ExampleLabel" Text="举个例子"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="Quote" Style="{StaticResource FollowUp}" Visibility="Collapsed" Margin="6,0,0,0" ToolTip="引用选中文字，自己写问题" AutomationProperties.Name="引用选中文字到追问栏">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="QuoteGlyph" Data="M1,11 Q5,9 5,4 H1 V8 H4 M9,11 Q13,9 13,4 H9 V8 H12" Stroke="{StaticResource Green}" StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,6,2"/>
+                        <TextBlock Text="引用"/>
                     </StackPanel>
                 </Button>
                 <Button x:Name="Action" DockPanel.Dock="Right" Content="停止" Foreground="{StaticResource Green}"/>
@@ -74,7 +80,17 @@
                     <StackPanel Orientation="Horizontal"><TextBlock x:Name="CopyIcon" FontFamily="{StaticResource Icons}" Text="&#xE8C8;" VerticalAlignment="Center" Margin="0,1,0,0"/><TextBlock x:Name="CopyText" Text="复制回答" Margin="6,0,0,0"/></StackPanel>
                 </Button>
             </DockPanel>
-            <Border Grid.Row="4" Margin="17,0,17,17" Padding="9,6,6,6" Background="White" CornerRadius="24">
+            <Border x:Name="QuoteDraft" Grid.Row="4" Margin="19,0,19,7" Background="#EAF6F1" CornerRadius="13" Padding="11,2,3,2" Visibility="Collapsed">
+                <DockPanel>
+                    <Button x:Name="RemoveQuote" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Width="27" Height="26" MinHeight="26" ToolTip="取消引用，保留问题" AutomationProperties.Name="取消引用">
+                        <Path Data="M0,0 L8,8 M0,8 L8,0" Stroke="{StaticResource Sub}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
+                    <TextBlock Text="引用" FontWeight="SemiBold" Foreground="{StaticResource Green}" FontSize="12" VerticalAlignment="Center"/>
+                    <Border Width="1" Margin="9,6" Background="#ACD4C9"/>
+                    <TextBlock x:Name="QuotePreview" VerticalAlignment="Center" FontSize="13" Foreground="#28564F" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                </DockPanel>
+            </Border>
+            <Border Grid.Row="5" Margin="17,0,17,17" Padding="9,6,6,6" Background="White" CornerRadius="24">
                 <Border.Style><Style TargetType="Border">
                     <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#BDD1CC"/>
                     <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Green}"/></Trigger></Style.Triggers>

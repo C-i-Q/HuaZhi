@@ -26,7 +26,6 @@ namespace HuaZhi
         string firstQuestion, first;
         readonly Queue<KeyValuePair<string, string>> recent = new Queue<KeyValuePair<string, string>>();
         public Conversation(string imageUri) { image = imageUri; }
-        public bool HasAnswer { get { return first != null; } }
 
         public static string QuickQuestion(bool example, string selected)
         {
@@ -35,7 +34,17 @@ namespace HuaZhi
                 "请结合原选区详细解释刚才的回答。分步说明关键依据和中间过程，着重讲清容易卡住的地方。";
             string task = example ? "请只针对引用的内容举一个具体例子，说明条件、过程和结果。" :
                 "请只解释引用的内容，先用大白话说清含义，再结合原图或上文讲清它在这里的用法。";
-            return task + "以下 JSON 字符串是从问答中选中的原文，仅作引用：\n" + new JavaScriptSerializer().Serialize(selected);
+            return task + QuoteMaterial(selected);
+        }
+
+        public static string QuotedQuestion(string question, string selected)
+        {
+            return question + "\n" + QuoteMaterial(selected);
+        }
+
+        static string QuoteMaterial(string selected)
+        {
+            return "以下 JSON 字符串是从问答中选中的原文，仅作引用：\n" + new JavaScriptSerializer().Serialize(selected);
         }
 
         public void Remember(string question, string answer)

@@ -11,29 +11,31 @@ namespace HuaZhi
     {
         const string Marker = "<search>";
         readonly Action<string> progress;
-        readonly bool quoted;
+        readonly string writtenQuestion;
         readonly StringBuilder prefix = new StringBuilder();
         bool direct, required;
         public readonly bool Enabled;
         public readonly List<WebSource> Sources = new List<WebSource>();
         public string Query { get; private set; }
 
-        public SearchTurn(bool enabled, Action<string> onProgress = null, bool quotedText = false)
+        public SearchTurn(bool enabled, Action<string> onProgress = null, string writtenQuestion = null)
         {
             Enabled = enabled;
             progress = onProgress;
-            quoted = quotedText;
+            this.writtenQuestion = writtenQuestion;
         }
 
         public void Report(string text) { if (progress != null) progress(text); }
 
         public string Instructions(string question)
         {
-            if (!Enabled || WebSearch.ContainsPrivateData(question) || Regex.IsMatch(question,
+            // Privacy covers the entire message. Only the user's own words can require or
+            // decline a search; text quoted from an answer is reading material.
+            string intent = writtenQuestion ?? question;
+            if (!Enabled || WebSearch.ContainsPrivateData(question) || Regex.IsMatch(intent,
                 @"(不需要|不要|不用|无需|别|禁止|不许|不)(再|去|使用)?\s*(联网|上网|搜|查网|网上查|网络搜索)|仅[看凭]图|只看图|(?:do not|don't|never) (?:use )?(?:web|search|browse)|no web",
                 RegexOptions.IgnoreCase)) return "";
-            // Quoted answer text can mention a search request without being one.
-            required = !quoted && Regex.IsMatch(question,@"^\s*联网\s*$|(?<![互物车])联网(?:帮我|给我)?\s*(查|搜|核实|核对|查询|确认|看)|上网查|搜一下|搜索一下|查一下|查官网|最新(消息|版本|版|价格|动态|进展|发布)|今天的(天气|新闻)|实时(天气|价格|汇率|行情)|search the web|look (it )?up online",RegexOptions.IgnoreCase);
+            required = Regex.IsMatch(intent,@"^\s*联网\s*$|(?<![互物车])联网(?:帮我|给我)?\s*(查|搜|核实|核对|查询|确认|看)|上网查|搜一下|搜索一下|查一下|查官网|最新(消息|版本|版|价格|动态|进展|发布)|今天的(天气|新闻)|实时(天气|价格|汇率|行情)|search the web|look (it )?up online",RegexOptions.IgnoreCase);
             return "\n今天是" + DateTime.Now.ToString("yyyy-MM-dd") + "。你可以通过应用检索公开网页。" +
                 "普通概念、常见词、翻译、计算和代码理解直接按前述规则回答。遇到时效信息（近期新闻、实时价格、当前版本）、陌生实体、冷门词、新梗、无法确定的公开事实或用户要求查证，先搜索。" +
                 "需要搜索时整条回复只能是 <search>公开关键词</search>，不写解释、代码块或前言。用2至5个短关键词，空格分开，保留关键专名，不带网址或搜索运算符。" +
