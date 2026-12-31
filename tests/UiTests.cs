@@ -17,7 +17,7 @@ namespace HuaZhi
 {
     static partial class Checks
     {
-        const string Example = "**FIFO 就是先进先出。**\n打印机按任务提交的先后顺序处理文件。";
+        const string Example = "**FIFO 就是先进先出。**\n先提交的文件，打印机会先处理。";
 
         static void TestCancelRejectsLateCallbacks()
         {
@@ -337,7 +337,7 @@ namespace HuaZhi
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Equal(false, Field<TextBlock>(window, "Status").Text.Contains("停止"));
                 WaitForAnswer(window);
-                Equal(Visibility.Collapsed, Field<StackPanel>(window,"Reading").Visibility);
+                Equal(Visibility.Collapsed, Field<FrameworkElement>(window,"Reading").Visibility);
                 Equal(Visibility.Collapsed, Field<TextBlock>(window,"Error").Visibility);
                 Equal(2, http.Calls);
                 window.Close();
@@ -546,7 +546,7 @@ namespace HuaZhi
             var entry = SaveView(prompt.View, dir, "input", (int)prompt.View.Width, prompt.View.Height);
             prompt.View.Close();
             using (var chat = new Chat(new EndpointStub { Reply=n=>n==1 ? Chunks(Example) :
-                Chunks("先提交 10 页报告，再提交 1 页申请表。即使申请表更短，也要等报告打完。") }))
+                Chunks("不能，得先把报告打完。\n哪怕报告有 10 页、申请表只有 1 页，FIFO 也会按提交顺序打印。") }))
             {
                 var result = new AnswerWindow(Config(), chat, () => {}, null, true);
                 result.Begin(new Bitmap(48, 28));
@@ -555,9 +555,13 @@ namespace HuaZhi
                 SelectWords(result.View,"先进先出");
                 SaveView(result.View,dir,"selection-actions",464,368);
                 SaveView(result.View,dir,"selection-actions-small",338,333);
-                Click(result.View,"Example");
+                Click(result.View,"Quote");
+                Field<TextBox>(result.View,"Question").Text="先交报告，申请表能先打吗？";
+                SaveView(result.View,dir,"quote-draft",464,388);
+                SaveView(result.View,dir,"quote-draft-small",338,333);
+                Click(result.View,"Send");
                 WaitForAnswer(result.View);
-                var response = SaveView(result.View,dir,"transcript",464,388);
+                var response = SaveView(result.View,dir,"transcript",464,409);
                 var pair = new Media.DrawingVisual();
                 var menu = TrayMenuExample(dir);
                 double leftHeight = setup.Height;
@@ -594,6 +598,34 @@ namespace HuaZhi
                 SaveView(result.View,dir,"formulas",464,468);
                 SaveView(result.View,dir,"formulas-small",338,505);
                 result.View.Close();
+            }
+            using (var stream=new PausedAnswerStream(ResponseDelta("打印机会先处理队首的报告。"),ResponseEnd))
+            using (var chat=new Chat(new EndpointStub { Reply=n=>StreamReply(stream) }))
+            {
+                var waiting=new AnswerWindow(Responses(),chat,()=>{});
+                waiting.Begin(new Bitmap(48,24));
+                PumpUntil(()=>TranscriptText(waiting.View).Contains("队首"));
+                SaveView(waiting.View,dir,"streaming",464,368);
+                Click(waiting.View,"Action");
+                SaveView(waiting.View,dir,"stopped-small",338,319);
+                waiting.View.Close();
+            }
+            using (var chat=new Chat(new EndpointStub { Reply=n=>BrokenReply(ResponseDelta("**先提交的报告先打印。**\n申请表排在报告后面，即使它只有")) }))
+            {
+                var interrupted=new AnswerWindow(Responses(),chat,()=>{});
+                interrupted.Begin(new Bitmap(48,24),"申请表为什么要等？");
+                PumpUntil(()=>Field<TextBlock>(interrupted.View,"Error").Visibility==Visibility.Visible);
+                SaveView(interrupted.View,dir,"interrupted",464,368);
+                SaveView(interrupted.View,dir,"interrupted-small",338,298);
+                interrupted.View.Close();
+            }
+            using (var chat=new Chat(new EndpointStub { Reply=n=>new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) }))
+            {
+                var blocked=new AnswerWindow(Config(),chat,()=>{});
+                blocked.Begin(new Bitmap(28,44));
+                PumpUntil(()=>Field<TextBlock>(blocked.View,"Error").Visibility==Visibility.Visible);
+                SaveView(blocked.View,dir,"unavailable-small",338,298);
+                blocked.View.Close();
             }
             var http = new EndpointStub { Reply = n => n == 1 ? Chunks("<search>Python release</search>") :
                 Chunks("**Python 的官方下载页在 python.org。**\n\n进入 Downloads 页面，按操作系统选择安装包即可。[1]") };

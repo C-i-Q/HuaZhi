@@ -130,7 +130,7 @@ namespace HuaZhi
                     Click(w,"Send");
                     PumpUntil(()=>slow.Started.IsSet);
                     Equal(true,TranscriptText(w).Contains("原来的解释"));
-                    Equal(Visibility.Collapsed,Field<StackPanel>(w,"Reading").Visibility);
+                    Equal(Visibility.Collapsed,Field<FrameworkElement>(w,"Reading").Visibility);
                     draft.Text="尚未发出的新问题";
                     Click(w,"Action");
                     Equal(true,TranscriptText(w).Contains("原来的解释"));

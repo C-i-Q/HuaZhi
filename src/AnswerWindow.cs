@@ -8,6 +8,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Media = System.Windows.Media;
+using Path = System.Windows.Shapes.Path;
 
 namespace HuaZhi
 {
@@ -65,7 +67,7 @@ namespace HuaZhi
             settings = options;
             chat = client;
             output = Get<RichTextBox>("Output");
-            transcript = new AnswerTranscript(output,ButtonNamed("Latest"),(System.Windows.Media.Brush)View.Resources["Green"]);
+            transcript = new AnswerTranscript(output,ButtonNamed("Latest"),(Media.Brush)View.Resources["Green"]);
             question = Get<TextBox>("Question");
             web = Get<CheckBox>("Web");
             web.IsChecked = smartSearch ?? options.SmartSearch;
@@ -113,9 +115,12 @@ namespace HuaZhi
             pin.Click += delegate {
                 View.Topmost = !View.Topmost;
                 if (Preview != null) Preview.TopMost = View.Topmost;
-                pin.Content = View.Topmost ? "\uE77A" : "\uE718";
-                pin.ToolTip = View.Topmost ? "取消置顶" : "窗口置顶";
-                if (View.Topmost) pin.Background = (System.Windows.Media.Brush)View.Resources["Soft"];
+                var mark = Get<Path>("PinMark");
+                mark.RenderTransform = new Media.RotateTransform(View.Topmost ? 0 : 38);
+                mark.Fill = View.Topmost ? (Media.Brush)View.Resources["Green"] : Media.Brushes.Transparent;
+                pin.ToolTip = View.Topmost ? "取消浮图和回答窗置顶" : "浮图和回答窗一起置顶";
+                AutomationProperties.SetName(pin,pin.ToolTip.ToString());
+                if (View.Topmost) pin.Background = (Media.Brush)View.Resources["Soft"];
                 else pin.ClearValue(Control.BackgroundProperty);
             };
             ButtonNamed("Settings").Click += delegate { View.Close(); openSettings(); };
@@ -138,7 +143,7 @@ namespace HuaZhi
                     copyText(response.ToString());
                     copied = true;
                     Get<TextBlock>("CopyText").Text = "已复制";
-                    Get<TextBlock>("CopyIcon").Text = "\uE73E";
+                    Get<Path>("CopyIcon").Data = (Media.Geometry)View.Resources["CopiedMark"];
                     copy.ToolTip = "已复制";
                 }
                 catch (Exception) { Error("剪贴板正忙，请再试一次。"); }
@@ -149,7 +154,7 @@ namespace HuaZhi
                 {
                     CloseStream(true);
                     owner.Stop();
-                    End("已停止",response.Length==0 ? "" : "回答不完整。可以重试，也可以换个问题。",false);
+                    End("已停止",response.Length==0 ? "" : "回答不完整。可以重试，也可以换个问题。",false,true);
                 }
                 else if (HasImage)
                 {
@@ -281,7 +286,7 @@ namespace HuaZhi
                 var link = source.Link;
                 var group = new StackPanel { MaxWidth = 340, Margin = new Thickness(1,4,4,4) };
                 group.Children.Add(new TextBlock { Text = "[" + (++index) + "]  " + link.IdnHost, FontSize = 12,
-                    Foreground = (System.Windows.Media.Brush)View.Resources["Green"] });
+                    Foreground = (Media.Brush)View.Resources["Green"] });
                 group.Children.Add(new TextBlock { Text = source.Title, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0,3,0,0) });
                 var item = new MenuItem { Header = group, ToolTip = link.AbsoluteUri };
                 item.Click += delegate {
@@ -316,10 +321,11 @@ namespace HuaZhi
             var token = attempt.Token;
             var previousSources = sources.ContextMenu;
             ClearSources();
-            transcript.Begin(heading,previousSources,quote);
+            transcript.Begin(heading,previousSources,quote,!quickRequest);
             web.IsEnabled = false;
             var source = conversation;
             string prompt = pending;
+            Get<Border>("StatusBadge").Tag = null;
             status.Text = settings.Thinking ? "正在思考…" : "正在解读…";
             waiting.Text = heading == null ? "正在读图…" : "正在回答…";
             reading.Visibility = heading == null ? Visibility.Visible : Visibility.Collapsed;
@@ -382,7 +388,7 @@ namespace HuaZhi
             string label = partial ? "复制片段" : "复制回答";
             Get<TextBlock>("CopyText").Text = label;
             AutomationProperties.SetName(copy,label);
-            Get<TextBlock>("CopyIcon").Text = "\uE8C8";
+            Get<Path>("CopyIcon").Data = (Media.Geometry)View.Resources["CopyMark"];
             copy.ToolTip = partial ? "仅复制已收到的部分回答" : "复制本轮回答原文";
         }
 
@@ -399,9 +405,10 @@ namespace HuaZhi
             transcript.Append(part);
         }
 
-        void End(string label, string error, bool success)
+        void End(string label, string error, bool success, bool stopped = false)
         {
             web.IsEnabled = true;
+            Get<Border>("StatusBadge").Tag = success ? "Ready" : stopped ? "Stopped" : "Error";
             status.Text = label;
             waiting.Text = HasImage ? "已保留选区，可重试或换个问题。" : "请按 " + settings.Hotkey + " 重新框选。";
             reading.Visibility = response.Length == 0 && heading == null ? Visibility.Visible : Visibility.Collapsed;

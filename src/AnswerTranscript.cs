@@ -41,7 +41,7 @@ namespace HuaZhi
             };
         }
 
-        public void Begin(string heading, ContextMenu previousSources, AnswerQuote quote)
+        public void Begin(string heading, ContextMenu previousSources, AnswerQuote quote, bool separateQuote=false)
         {
             ClearSelection();
             FormatWhenReady();
@@ -61,8 +61,18 @@ namespace HuaZhi
                         BorderThickness=new Thickness(3,0,0,0), BorderBrush=new SolidColorBrush(Color.FromRgb(139,210,192)),
                         Margin=new Thickness(0,hasHistory ? 12 : 0,0,10), Padding=new Thickness(9,1,0,1)
                     };
+                    if (quote != null && separateQuote)
+                    {
+                        // Distinguish the words being discussed from the reader's own question.
+                        var excerpt = new Span { FontSize=12, Foreground=new SolidColorBrush(Color.FromRgb(81,105,104)) };
+                        excerpt.Inlines.Add(new Run("“"));
+                        quote.AddPreview(excerpt.Inlines,excerpt.FontSize);
+                        excerpt.Inlines.Add(new Run("”"));
+                        title.Inlines.Add(excerpt);
+                        title.Inlines.Add(new LineBreak());
+                    }
                     title.Inlines.Add(new Run(heading));
-                    if (quote != null) quote.AddCaption(title);
+                    if (quote != null && !separateQuote) quote.AddCaption(title);
                     current.Blocks.Add(title);
                 }
                 stream = new Run();

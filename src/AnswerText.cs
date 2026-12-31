@@ -11,8 +11,11 @@ namespace HuaZhi
     static class AnswerText
     {
         static readonly FontFamily Code = new FontFamily("Consolas, Microsoft YaHei UI");
-        static readonly Brush Highlight = MakeBrush(229, 245, 239);
-        static readonly Brush Heading = MakeBrush(15, 81, 72);
+        static readonly Brush Highlight = MakeBrush(232, 245, 239);
+        static readonly Brush CodePaper = MakeBrush(241, 248, 245);
+        static readonly Brush CodeEdge = MakeBrush(210, 232, 222);
+        static readonly Brush Heading = MakeBrush(12, 76, 65);
+        static readonly char[] SentenceStops = { '。','！','？','!','?' };
         static readonly char[] BoldStops = { '*', '`' };
         static readonly char[] MathStops = { '$', '`' };
 
@@ -95,7 +98,9 @@ namespace HuaZhi
                     code.FontFamily = Code;
                     code.FontSize = 14;
                     code.LineHeight = 22;
-                    code.Background = Highlight;
+                    code.Background = CodePaper;
+                    code.BorderBrush = CodeEdge;
+                    code.BorderThickness = new Thickness(1);
                     code.Padding = new Thickness(10, 7, 10, 7);
                     AddLiteralLines(code, lines, index + 1, close,mark);
                     if (mark!=null && (mark.Line==index || mark.Line==close))
@@ -129,7 +134,7 @@ namespace HuaZhi
                 bool first = !hasBlocks;
                 Paragraph prose = NewParagraph(blocks);
                 hasBlocks = true;
-                if (title || (first && marker == null && content.Length <= 44))
+                if (title || (first && marker == null && IsLeadSentence(content)))
                 {
                     prose.FontWeight = FontWeights.SemiBold;
                     prose.FontSize = 17;
@@ -147,6 +152,13 @@ namespace HuaZhi
                 if (here!=null) here.Locate(prose);
             }
             return mark==null ? null : mark.Position();
+        }
+
+        static bool IsLeadSentence(string content)
+        {
+            if (content.Length>36) return false;
+            int end = content.IndexOfAny(SentenceStops);
+            return end<0 || end==content.TrimEnd('*',' ').Length-1;
         }
 
         static Brush MakeBrush(byte red, byte green, byte blue)

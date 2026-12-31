@@ -1,13 +1,21 @@
 <SolidColorBrush x:Key="Ink" Color="#172B2A"/>
 <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 <SolidColorBrush x:Key="Sub" Color="#516968"/>
-<SolidColorBrush x:Key="Line" Color="#D8E4E1"/>
+<SolidColorBrush x:Key="Line" Color="#E0EBE7"/>
 <SolidColorBrush x:Key="Green" Color="#086B60"/>
 <SolidColorBrush x:Key="Soft" Color="#DDF3ED"/>
 <SolidColorBrush x:Key="Red" Color="#A23738"/>
+<LinearGradientBrush x:Key="MintPaper" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Offset="0" Color="#F1FAF6"/>
+    <GradientStop Offset="1" Color="#DCF5EC"/>
+</LinearGradientBrush>
+<LinearGradientBrush x:Key="Pine" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Offset="0" Color="#0A8874"/>
+    <GradientStop Offset="1" Color="#05665B"/>
+</LinearGradientBrush>
 <Style x:Key="Surface" TargetType="Border">
-    <Setter Property="Background" Value="#FCFDFC"/>
-    <Setter Property="BorderBrush" Value="#C9DED8"/>
+    <Setter Property="Background" Value="#FDFEFD"/>
+    <Setter Property="BorderBrush" Value="#C6DCD5"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="CornerRadius" Value="24"/>
     <Setter Property="Margin" Value="7"/>
@@ -15,7 +23,7 @@
 <Style x:Key="Shade" TargetType="Border" BasedOn="{StaticResource Surface}">
     <Setter Property="IsHitTestVisible" Value="False"/>
     <Setter Property="Effect"><Setter.Value>
-        <DropShadowEffect Color="#0C302E" BlurRadius="10" ShadowDepth="1.5" Direction="270" Opacity="0.25" RenderingBias="Performance"/>
+        <DropShadowEffect Color="#113F38" BlurRadius="12" ShadowDepth="2" Direction="270" Opacity="0.20" RenderingBias="Performance"/>
     </Setter.Value></Setter>
 </Style>
 <Style TargetType="TextBlock" x:Key="Hint">
@@ -28,9 +36,49 @@
     <Setter Property="Margin" Value="12,0,10,0"/>
     <Setter Property="IsHitTestVisible" Value="False"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
-    <Setter Property="Foreground" Value="#6A807D"/>
+    <Setter Property="Foreground" Value="#607A74"/>
     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     <Setter Property="FontSize" Value="13"/>
+</Style>
+<!-- A narrow thumb with a wider hit target and standard page commands. -->
+<ControlTemplate x:Key="ScrollPage" TargetType="RepeatButton">
+    <Border Background="Transparent"/>
+</ControlTemplate>
+<Style TargetType="ScrollBar">
+    <Style.Triggers>
+        <Trigger Property="Orientation" Value="Vertical">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="ScrollBar">
+                    <Grid Background="Transparent" Margin="0,1">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}" Focusable="False" Template="{StaticResource ScrollPage}"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Focusable="False" Cursor="Arrow">
+                                    <Thumb.Template><ControlTemplate TargetType="Thumb">
+                                        <Border Background="Transparent">
+                                            <Border x:Name="Grip" Background="#B3CFC6" Width="5" CornerRadius="4"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#70A599"/><Setter TargetName="Grip" Property="Width" Value="7"/></Trigger>
+                                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="{StaticResource Green}"/><Setter TargetName="Grip" Property="Width" Value="7"/></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate></Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}" Focusable="False" Template="{StaticResource ScrollPage}"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value></Setter>
+        </Trigger>
+    </Style.Triggers>
 </Style>
 <Style x:Key="SettingToggle" TargetType="CheckBox" BasedOn="{x:Null}">
     <Setter Property="Cursor" Value="Hand"/>
@@ -38,7 +86,7 @@
         <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
                 <DockPanel Background="Transparent">
-                    <Border DockPanel.Dock="Right" x:Name="Rail" Width="37" Height="21" Background="#A6B6B5" CornerRadius="11" Padding="3">
+                    <Border DockPanel.Dock="Right" x:Name="Rail" Width="37" Height="21" Background="#A1B6B1" CornerRadius="11" Padding="3">
                         <Ellipse x:Name="Thumb" Fill="White" HorizontalAlignment="Left" Width="15"/>
                     </Border>
                     <ContentPresenter VerticalAlignment="Center"/>
@@ -49,6 +97,7 @@
                         <Setter TargetName="Rail" Property="Background" Value="{StaticResource Green}"/>
                     </Trigger>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Rail" Property="Opacity" Value="0.82"/></Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Rail" Property="BorderBrush" Value="#075E53"/><Setter TargetName="Rail" Property="BorderThickness" Value="1"/><Setter TargetName="Rail" Property="Padding" Value="2"/></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate>
         </Setter.Value>
@@ -146,7 +195,7 @@
     </Setter>
 </Style>
 <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource {x:Type Button}}">
-    <Setter Property="Background" Value="{StaticResource Green}"/>
+    <Setter Property="Background" Value="{StaticResource Pine}"/>
     <Setter Property="Foreground" Value="White"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Padding" Value="18,7"/>
@@ -155,12 +204,38 @@
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#06594F"/><Setter Property="Foreground" Value="White"/></Trigger>
     </Style.Triggers>
 </Style>
+<Style TargetType="Button" x:Key="SendButton" BasedOn="{StaticResource Primary}">
+    <Setter Property="Width" Value="33"/>
+    <Setter Property="Height" Value="33"/>
+    <Setter Property="Padding" Value="0"/>
+    <Style.Triggers>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="#CBE3DB"/><Setter Property="Foreground" Value="#234E47"/></Trigger>
+    </Style.Triggers>
+</Style>
 <Style TargetType="Button" x:Key="Glyph" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Width" Value="32"/>
     <Setter Property="Height" Value="32"/>
     <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
     <Setter Property="FontSize" Value="14"/>
     <Setter Property="Padding" Value="0"/>
+</Style>
+<Style x:Key="LineIcon" TargetType="Path">
+    <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+    <Setter Property="StrokeThickness" Value="1.5"/>
+    <Setter Property="StrokeLineJoin" Value="Round"/>
+    <Setter Property="StrokeStartLineCap" Value="Round"/>
+    <Setter Property="StrokeEndLineCap" Value="Round"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+</Style>
+<Style x:Key="CloseButton" TargetType="Button" BasedOn="{StaticResource Glyph}">
+    <Setter Property="Content" Value=""/>
+    <Setter Property="ContentTemplate"><Setter.Value>
+        <DataTemplate><Path Style="{StaticResource LineIcon}" Data="M1,1 L12,12 M1,12 L12,1"/></DataTemplate>
+    </Setter.Value></Setter>
+    <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FCEAE6"/><Setter Property="Foreground" Value="{StaticResource Red}"/></Trigger>
+    </Style.Triggers>
 </Style>
 <Style TargetType="CheckBox">
     <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -191,50 +266,65 @@
 </Style>
 <Style x:Key="InputBase" TargetType="Control">
     <Setter Property="Padding" Value="10,7"/>
-    <Setter Property="Background" Value="White"/>
+    <Setter Property="Background" Value="#FBFDFC"/>
     <Setter Property="Foreground" Value="{StaticResource Ink}"/>
     <Setter Property="FontSize" Value="14"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
-    <Setter Property="BorderBrush" Value="#BDD1CC"/>
+    <Setter Property="BorderBrush" Value="#CFDFDA"/>
     <Setter Property="Template">
         <Setter.Value>
             <ControlTemplate TargetType="Control">
-                <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="13">
-                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
-                </Border>
+                <Grid>
+                    <Border x:Name="Ring" Margin="-3" Background="Transparent" CornerRadius="15" IsHitTestVisible="False"/>
+                    <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="12">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                    </Border>
+                </Grid>
                 <ControlTemplate.Triggers>
-                    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Green}"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#99BDB4"/></Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter TargetName="Ring" Property="Background" Value="#DFF4EC"/>
+                        <Setter TargetName="Box" Property="Background" Value="White"/>
+                        <Setter TargetName="Box" Property="BorderBrush" Value="#218874"/>
+                    </Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate>
         </Setter.Value>
     </Setter>
 </Style>
-<Style TargetType="TextBox" BasedOn="{StaticResource InputBase}"/>
-<Style TargetType="PasswordBox" BasedOn="{StaticResource InputBase}"/>
+<Style TargetType="TextBox" BasedOn="{StaticResource InputBase}">
+    <Setter Property="SelectionBrush" Value="#56B9A3"/><Setter Property="CaretBrush" Value="{StaticResource Green}"/>
+</Style>
+<Style TargetType="PasswordBox" BasedOn="{StaticResource InputBase}">
+    <Setter Property="SelectionBrush" Value="#56B9A3"/><Setter Property="CaretBrush" Value="{StaticResource Green}"/>
+</Style>
 <DataTemplate x:Key="Logo">
-    <Border Background="{StaticResource Green}" Width="28" Height="28" CornerRadius="14">
+    <Border Background="{StaticResource Pine}" Width="28" Height="28" CornerRadius="14">
         <Canvas Width="16" Height="16">
             <Path Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1,7 Q1,1 7,1 M15,9 Q15,15 9,15"/>
-            <Path Stroke="#9FF1D9" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5,11 L11,5"/>
+            <Path Stroke="#A3F9DB" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5,11 L11,5"/>
         </Canvas>
     </Border>
 </DataTemplate>
 <DataTemplate x:Key="WordSelection">
     <Viewbox Stretch="Uniform" IsHitTestVisible="False">
-        <Canvas Width="174" Height="103">
-            <Canvas.Background>
-                <DrawingBrush TileMode="Tile" Viewport="0,0,10,10" ViewportUnits="Absolute" Viewbox="0,0,10,10" ViewboxUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                        <GeometryDrawing Brush="#85A9C8BE"><GeometryDrawing.Geometry><EllipseGeometry Center="5,5" RadiusX="0.85" RadiusY="0.85"/></GeometryDrawing.Geometry></GeometryDrawing>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
-            </Canvas.Background>
-            <Path Stroke="#AAD5C9" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                  Data="M19,20 H52 M62,20 H109 M119,20 H151 M10,50 H27 M145,50 H163 M19,80 H78 M88,80 H110"/>
-            <Rectangle Canvas.Left="36" Canvas.Top="27" Width="100" Height="46" RadiusX="12" RadiusY="12" Fill="#C5F5E6" Stroke="#41A491" StrokeDashArray="3 3" StrokeDashCap="Round"/>
-            <Path Data="M36,40 Q36,27 49,27 M123,27 Q136,27 136,40 M36,60 Q36,73 49,73 M123,73 Q136,73 136,60" Stroke="#086B60" StrokeThickness="2.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <TextBlock Canvas.Left="36" Canvas.Top="32" Width="100" TextAlignment="Center" Text="{Binding}" FontFamily="Segoe UI" FontSize="25" FontWeight="Bold" Foreground="#075E53"/>
-            <Path Data="M125,66 Q123,60 129,63 L150,74 Q155,77 148,78 L141,80 137,88 Q135,92 133,87 Z" Stroke="White" StrokeThickness="2" Fill="#133D3B" StrokeLineJoin="Round"/>
+        <Canvas Width="180" Height="112">
+            <Rectangle Canvas.Left="37" Canvas.Top="18" Width="114" Height="82" RadiusX="14" RadiusY="14" Fill="#A6E3D0" RenderTransformOrigin="0.5,0.5">
+                <Rectangle.RenderTransform><RotateTransform Angle="8"/></Rectangle.RenderTransform>
+            </Rectangle>
+            <Canvas Canvas.Left="24" Canvas.Top="11" Width="131" Height="86" RenderTransformOrigin="0.5,0.5">
+                <Canvas.RenderTransform><RotateTransform Angle="-6"/></Canvas.RenderTransform>
+                <Rectangle Width="131" Height="86" RadiusX="14" RadiusY="14" Fill="#91D4C0" Canvas.Top="3"/>
+                <Rectangle Width="131" Height="86" RadiusX="14" RadiusY="14" Fill="#FEFFFE" Stroke="#B3DECF" StrokeThickness="1.2"/>
+                <Path Stroke="#C0DED3" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M15,15 H54 M64,15 H95 M15,70 H40 M50,70 H81 M91,70 H109"/>
+                <Path Stroke="#DEEFE9" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M15,35 H114 M15,52 H114"/>
+            </Canvas>
+            <Rectangle Canvas.Left="36" Canvas.Top="30" Width="103" Height="47" RadiusX="12" RadiusY="12" Fill="#BDF5DF" Stroke="#50B69E" StrokeDashArray="2.8 3" StrokeDashCap="Round"/>
+            <Path Data="M36,43 Q36,30 49,30 M126,30 Q139,30 139,43 M36,64 Q36,77 49,77 M126,77 Q139,77 139,64" Stroke="#067663" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <TextBlock Canvas.Left="36" Canvas.Top="34" Width="103" TextAlignment="Center" Text="{Binding}" FontFamily="Segoe UI" FontSize="26" FontWeight="Bold" Foreground="#07594B"/>
+            <Path Data="M124,65 Q122,59 128,62 L155,76 Q160,79 154,81 L145,83 141,93 Q139,98 136,93 Z" Stroke="White" StrokeThickness="2.6" Fill="#103F37" StrokeLineJoin="Round"/>
+            <Path Fill="#30AB8F" Data="M14,14 Q15,22 23,23 Q15,24 14,32 Q13,24 5,23 Q13,22 14,14 M163,38 Q164,44 170,45 Q164,46 163,52 Q162,46 156,45 Q162,44 163,38"/>
+            <Ellipse Canvas.Left="9" Canvas.Top="73" Width="6" Height="6" Fill="#96DCC4"/>
         </Canvas>
     </Viewbox>
 </DataTemplate>

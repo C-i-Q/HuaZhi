@@ -15,9 +15,9 @@
                                 <Border Background="Transparent" CornerRadius="13"/>
                             </ControlTemplate></ToggleButton.Template>
                         </ToggleButton>
-                        <Border x:Name="Face" Background="#ECF6F2" BorderThickness="1" BorderBrush="Transparent" Padding="10,3,9,4" CornerRadius="14" IsHitTestVisible="False">
+                        <Border x:Name="Face" Background="#F6FBF9" BorderThickness="1" BorderBrush="#CDE6DD" Padding="10,3,9,4" CornerRadius="14" IsHitTestVisible="False">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="{StaticResource Icons}" FontSize="10" Margin="8,2,0,0" VerticalAlignment="Center"/>
+                                <Path DockPanel.Dock="Right" Data="M1,1 L5,5 L9,1" Stroke="{StaticResource Green}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeLineJoin="Round" StrokeEndLineCap="Round" Margin="9,2,0,0" VerticalAlignment="Center"/>
                                 <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" VerticalAlignment="Center"/>
                             </DockPanel>
                         </Border>
@@ -51,32 +51,31 @@
       <Border Style="{StaticResource Surface}">
         <Grid x:Name="Body">
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <Border Background="#EDF8F4" CornerRadius="23,23,0,0">
+            <Border Background="{StaticResource MintPaper}" CornerRadius="23,23,0,0">
                 <DockPanel Margin="21,12,12,0">
-                    <Button DockPanel.Dock="Right" x:Name="Close" Style="{StaticResource Glyph}" Content="&#xE8BB;" ToolTip="关闭设置 (Esc)" AutomationProperties.Name="关闭设置"/>
-                    <Button DockPanel.Dock="Right" x:Name="CheckUpdate" Padding="7,3" Foreground="{StaticResource Green}" AutomationProperties.Name="查看自动检查结果" ToolTip="启动时自动检查更新">
+                    <Button DockPanel.Dock="Right" x:Name="Close" Style="{StaticResource CloseButton}" ToolTip="关闭设置 (Esc)" AutomationProperties.Name="关闭设置"/>
+                    <Button DockPanel.Dock="Right" x:Name="CheckUpdate" Padding="9,3" Margin="0,0,4,0" MinHeight="26" VerticalAlignment="Center" Background="#AFFFFFFF" FontSize="12" Foreground="{StaticResource Green}" AutomationProperties.Name="查看自动检查结果" ToolTip="启动时自动检查更新">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock x:Name="UpdateGlyph" Text="&#xE72C;" FontFamily="{StaticResource Icons}" FontSize="12" Margin="0,1,5,0" VerticalAlignment="Center"/>
                             <TextBlock x:Name="CheckLabel" Text="检查中…"/>
                         </StackPanel>
                     </Button>
-                    <StackPanel Orientation="Horizontal" Background="Transparent" x:Name="DragBar">
+                    <StackPanel Orientation="Horizontal" Background="Transparent" x:Name="DragBar" Cursor="SizeAll">
                         <ContentControl Content="" ContentTemplate="{StaticResource Logo}" VerticalAlignment="Center"/>
-                        <TextBlock FontWeight="SemiBold" FontSize="17" Text="划知" VerticalAlignment="Center" Margin="8,0,10,1"/>
+                        <TextBlock FontWeight="SemiBold" FontSize="17" Text="划知" VerticalAlignment="Center" Margin="8,0,9,1"/>
                         <StackPanel x:Name="ContextLabel" Orientation="Horizontal">
-                            <Border Background="#BDD6CE" Width="1" Height="13"/>
-                            <TextBlock Foreground="{StaticResource Sub}" Text="设置" VerticalAlignment="Center" Margin="10,0,0,1" FontSize="13"/>
+                            <TextBlock Foreground="{StaticResource Sub}" Text="设置" VerticalAlignment="Center" Margin="0,0,0,1" FontSize="13"/>
                         </StackPanel>
-                        <Button x:Name="Version" Padding="5,1" Margin="2,0,0,0" Foreground="{StaticResource Green}" FontSize="12" FontFamily="Segoe UI" ToolTip="查看本版更新说明" AutomationProperties.Name="查看更新说明"/>
+                        <Button x:Name="Version" Padding="5,1" Margin="1,0,0,0" Foreground="#52746D" FontSize="12" FontFamily="Segoe UI" ToolTip="查看本版更新说明" AutomationProperties.Name="查看更新说明"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
             <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <StackPanel>
-               <Border Background="#EDF8F4" CornerRadius="0,0,24,24">
-                <Grid Margin="24,6,14,14" MinHeight="97">
+               <Border Background="{StaticResource MintPaper}" CornerRadius="0,0,22,22">
+                <Grid Margin="24,5,12,12" MinHeight="94">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0.68*"/></Grid.ColumnDefinitions>
-                    <ContentControl x:Name="HeroArt" Grid.Column="1" Content="FIFO" ContentTemplate="{StaticResource WordSelection}" Height="97" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <ContentControl x:Name="HeroArt" Grid.Column="1" Content="FIFO" ContentTemplate="{StaticResource WordSelection}" Height="94" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                     <StackPanel x:Name="HeroText" VerticalAlignment="Center" Margin="0,0,0,2">
                         <DockPanel>
                             <Button x:Name="ResetShortcut" DockPanel.Dock="Right" Padding="9,2" Margin="4,0,0,0" Foreground="{StaticResource Green}" Visibility="Collapsed" Content="恢复默认" ToolTip="恢复为 Alt + Q，保存后生效" AutomationProperties.Name="恢复默认快捷键 Alt + Q"/>
@@ -109,35 +108,39 @@
                     </Border>
                     <StackPanel x:Name="Connection" Margin="2,12,2,16">
                         <DockPanel Margin="0,0,0,5">
-                            <TextBlock Text="API 基础地址" FontWeight="Medium" VerticalAlignment="Center"/>
+                            <TextBlock Text="API 基础地址" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <ComboBox x:Name="Format" Style="{StaticResource FormatMenu}" HorizontalAlignment="Right" AutomationProperties.Name="OpenAI 兼容格式" ToolTip="选择服务支持的 OpenAI 接口格式">
                                 <ComboBoxItem Content="Chat Completions"/>
                                 <ComboBoxItem Content="Responses"/>
                             </ComboBox>
                         </DockPanel>
                         <Grid>
-                            <TextBox x:Name="Address" AutomationProperties.Name="API 基础地址" MaxLength="2048" Height="37"/>
+                            <TextBox x:Name="Address" AutomationProperties.Name="API 基础地址" MaxLength="2048" Height="39"/>
                             <TextBlock x:Name="AddressHint" Style="{StaticResource Placeholder}"/>
                         </Grid>
                         <TextBlock x:Name="AddressGuide" Style="{StaticResource Hint}" Margin="2,4,0,0" Visibility="Collapsed"/>
-                        <TextBlock Text="API 密钥" FontWeight="Medium" Margin="0,12,0,6"/>
+                        <TextBlock Text="API 密钥" FontWeight="SemiBold" Margin="0,12,0,6"/>
                         <Grid>
-                            <PasswordBox x:Name="Password" AutomationProperties.Name="API 密钥" Height="37" MaxLength="8192"/>
+                            <PasswordBox x:Name="Password" AutomationProperties.Name="API 密钥" Height="39" MaxLength="8192"/>
                             <Border x:Name="KeyMaskClip" Margin="11,1,11,1" IsHitTestVisible="False" ClipToBounds="True">
                                 <TextBlock x:Name="KeyMask" Margin="2.5,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" FontFamily="{Binding FontFamily, ElementName=Password}" FontSize="{Binding FontSize, ElementName=Password}" Foreground="{Binding Foreground, ElementName=Password}" TextWrapping="NoWrap" TextAlignment="Left"/>
                             </Border>
                             <TextBlock x:Name="KeyHint" Style="{StaticResource Placeholder}"/>
                         </Grid>
-                        <TextBlock Text="模型 ID" FontWeight="Medium" Margin="0,12,0,6"/>
+                        <TextBlock Text="模型 ID" FontWeight="SemiBold" Margin="0,12,0,6"/>
                         <DockPanel>
-                            <Button x:Name="FetchModels" DockPanel.Dock="Right" Height="37" MinWidth="99" Padding="12,4" Margin="8,0,0,0" Background="{StaticResource Soft}" Foreground="{StaticResource Green}" FontWeight="SemiBold" AutomationProperties.Name="获取模型 ID" ToolTip="按当前地址和密钥获取模型列表">
+                            <Button x:Name="FetchModels" DockPanel.Dock="Right" Height="39" MinWidth="99" Padding="12,4" Margin="9,0,0,0" Foreground="{StaticResource Green}" FontWeight="SemiBold" AutomationProperties.Name="获取模型 ID" ToolTip="按当前地址和密钥获取模型列表">
+                                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                    <Setter Property="Background" Value="{StaticResource Soft}"/>
+                                    <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#C9EDE0"/></Trigger></Style.Triggers>
+                                </Style></Button.Style>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="FetchGlyph" FontFamily="{StaticResource Icons}" Text="&#xEA37;" Margin="0,1,6,0" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="FetchLabel" Text="获取模型"/>
                                 </StackPanel>
                             </Button>
                             <Grid>
-                                <TextBox x:Name="Model" AutomationProperties.Name="模型 ID" MaxLength="200" Height="37"/>
+                                <TextBox x:Name="Model" AutomationProperties.Name="模型 ID" MaxLength="200" Height="39"/>
                                 <TextBlock x:Name="ModelHint" Style="{StaticResource Placeholder}"/>
                             </Grid>
                         </DockPanel>
@@ -147,7 +150,7 @@
                         <Expander.Header>
                             <DockPanel>
                                 <TextBlock Text="&#xE9E9;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" Margin="0,2,12,0"/>
-                                <TextBlock Text="回答偏好" FontWeight="Medium" Foreground="{StaticResource Ink}" Margin="0,0,8,0"/>
+                                <TextBlock Text="回答偏好" FontWeight="SemiBold" Foreground="{StaticResource Ink}" Margin="0,0,8,0"/>
                                 <TextBlock x:Name="ModeHint" Foreground="{StaticResource Sub}" FontSize="13" VerticalAlignment="Center" TextAlignment="Right"/>
                             </DockPanel>
                         </Expander.Header>
@@ -168,11 +171,11 @@
             </ScrollViewer>
             <StackPanel Grid.Row="2" x:Name="Footer" Margin="24,8,24,21">
                 <TextBlock x:Name="Error" Foreground="{StaticResource Red}" LineHeight="20" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,9" Visibility="Collapsed"/>
-                <Button x:Name="Save" Height="40" Content="保存并启用" Style="{StaticResource Primary}" IsDefault="True"/>
+                <Button x:Name="Save" Height="42" FontSize="15" Content="保存并启用" Style="{StaticResource Primary}" IsDefault="True"/>
             </StackPanel>
             <Grid x:Name="Picker" Grid.Row="1" Grid.RowSpan="2" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <Border Background="#EDF8F4" CornerRadius="0,0,23,23" Padding="24,13,24,18">
+                <Border Background="{StaticResource MintPaper}" CornerRadius="0,0,22,22" Padding="24,13,24,18">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,10">
                             <TextBlock Text="选择模型" FontSize="20" FontWeight="SemiBold" Foreground="#143D38"/>

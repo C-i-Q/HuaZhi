@@ -5,14 +5,35 @@
         <!--theme-->
         <Style x:Key="FollowUp" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Foreground" Value="{StaticResource Green}"/>
-            <Setter Property="Background" Value="#EBF6F2"/>
+            <Setter Property="Background" Value="#E9F6F0"/>
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="MinHeight" Value="31"/>
             <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#D5F0E7"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#D2F0E3"/></Trigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="StatusStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Background" Value="#EAF3FA"/>
+            <Setter Property="TextElement.Foreground" Value="#325F83"/>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="Ready">
+                    <Setter Property="Background" Value="#E3F5EB"/><Setter Property="TextElement.Foreground" Value="#0C6E57"/>
+                </Trigger>
+                <Trigger Property="Tag" Value="Stopped">
+                    <Setter Property="Background" Value="#FAF1DF"/><Setter Property="TextElement.Foreground" Value="#855618"/>
+                </Trigger>
+                <Trigger Property="Tag" Value="Error">
+                    <Setter Property="Background" Value="#FDECE8"/><Setter Property="TextElement.Foreground" Value="{StaticResource Red}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Geometry x:Key="CopyMark">M5,7 Q5,5 7,5 H13 Q15,5 15,7 V13 Q15,15 13,15 H7 Q5,15 5,13 Z M2,11 Q1,11 1,9 V3 Q1,1 3,1 H9 Q11,1 11,2</Geometry>
+        <Geometry x:Key="CopiedMark">M2,8 L6,12 14,4</Geometry>
     </Window.Resources>
     <Grid>
       <Border Style="{StaticResource Shade}"/>
@@ -20,37 +41,57 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/><RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <DockPanel Margin="20,12,12,12">
-                <Button x:Name="Close" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE8BB;" ToolTip="结束对话 (Esc)" AutomationProperties.Name="结束对话"/>
-                <Button x:Name="Pin" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE718;" ToolTip="窗口置顶" AutomationProperties.Name="窗口置顶"/>
-                <Button x:Name="Settings" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE713;" ToolTip="结束对话并打开设置" AutomationProperties.Name="打开设置"/>
+            <Border CornerRadius="23,23,0,0">
+                <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#F0FAF6" Offset="0"/><GradientStop Color="#FAFDFB" Offset="1"/>
+                </LinearGradientBrush></Border.Background>
+            </Border>
+            <DockPanel Margin="19,10,10,10">
+                <Button x:Name="Close" DockPanel.Dock="Right" Style="{StaticResource CloseButton}" ToolTip="结束对话 (Esc)" AutomationProperties.Name="结束对话"/>
+                <Button x:Name="Pin" DockPanel.Dock="Right" Style="{StaticResource Glyph}" ToolTip="浮图和回答窗一起置顶" AutomationProperties.Name="窗口置顶">
+                    <Path x:Name="PinMark" Style="{StaticResource LineIcon}" Data="M4,1.5 H12 L11,4 V7 L14,10.5 H2 L5,7 V4 Z M8,10.5 V15.5" RenderTransformOrigin="0.5,0.5">
+                        <Path.RenderTransform><RotateTransform Angle="38"/></Path.RenderTransform>
+                    </Path>
+                </Button>
+                <Button x:Name="Settings" DockPanel.Dock="Right" Style="{StaticResource Glyph}" ToolTip="结束对话并打开设置" AutomationProperties.Name="打开设置">
+                    <Path Style="{StaticResource LineIcon}" StrokeThickness="1.45" Data="M1,4 H4 M8,4 H16 M1,12 H9 M13,12 H16 M4,4 A2,2 0 1 0 8,4 A2,2 0 1 0 4,4 M9,12 A2,2 0 1 0 13,12 A2,2 0 1 0 9,12"/>
+                </Button>
                 <Button x:Name="Latest" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Width="28" Padding="4" Visibility="Collapsed" ToolTip="回到最新回答" AutomationProperties.Name="回到最新回答">
                     <Path Data="M1,2 L6,7 L11,2 M1,11 H11" Stroke="{StaticResource Green}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
                 </Button>
-                <Button x:Name="Sources" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{StaticResource Green}" Background="{StaticResource Soft}" Padding="8,3" Margin="0,0,3,0" AutomationProperties.Name="查看网页来源"/>
-                <DockPanel x:Name="DragBar" Background="Transparent">
+                <Button x:Name="Sources" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{StaticResource Green}" BorderBrush="#BBDFD2" Padding="8,3" FontSize="12" MinHeight="25" VerticalAlignment="Center" Margin="0,0,4,0" AutomationProperties.Name="查看网页来源"/>
+                <DockPanel x:Name="DragBar" Background="Transparent" Cursor="SizeAll" ToolTip="拖动回答窗和浮图">
                     <ContentControl Content="" ContentTemplate="{StaticResource Logo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="Brand" FontWeight="SemiBold" FontSize="17" Text="划知" VerticalAlignment="Center" Margin="0,0,9,1"/>
-                    <Border Width="1" Height="13" Background="#D1DCD8" Margin="0,0,9,0"/>
-                    <Ellipse x:Name="Signal" Fill="#1C9C7F" Width="6" Height="6" Margin="0,1,6,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{StaticResource Sub}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                    <Border x:Name="StatusBadge" Style="{StaticResource StatusStyle}">
+                        <DockPanel>
+                            <Ellipse Fill="{Binding Foreground, ElementName=Status}" Width="5" Height="5" Margin="0,1,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Status" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                        </DockPanel>
+                    </Border>
                 </DockPanel>
             </DockPanel>
-            <Border Height="1" Background="{StaticResource Line}" Margin="20,0" VerticalAlignment="Bottom"/>
-            <Grid Grid.Row="1" Margin="18,16,6,0">
+            <Border Height="1" Background="{StaticResource Line}" VerticalAlignment="Bottom"/>
+            <Grid Grid.Row="1" Margin="19,12,6,0" ClipToBounds="True">
                 <RichTextBox x:Name="Output" IsReadOnly="True" IsUndoEnabled="False" AllowDrop="False" BorderThickness="0" SelectionBrush="#53B9A5" IsInactiveSelectionHighlightEnabled="True" IsDocumentEnabled="True"
-                             Background="Transparent" Foreground="{StaticResource Ink}" FontSize="15" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="当前问答" AutomationProperties.HelpText="向上滚动回看。选中文字后，可直接解释或举例。">
+                             Background="Transparent" Foreground="{StaticResource Ink}" FontSize="15" Padding="0,0,11,0" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="当前问答" AutomationProperties.HelpText="向上滚动回看。选中文字后可解释、举例，或引用后自己提问。">
                     <FlowDocument PagePadding="0" FontFamily="Microsoft YaHei UI" FontSize="15" LineHeight="26" TextAlignment="Left"/>
                 </RichTextBox>
-                <StackPanel x:Name="Reading" VerticalAlignment="Center" IsHitTestVisible="False" Margin="0,0,12,0">
-                    <ContentControl Content="Aa" ContentTemplate="{StaticResource WordSelection}" Width="120" Height="72" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-                    <TextBlock x:Name="Waiting" Text="正在读图…" Style="{StaticResource Hint}" Margin="0,7,0,0" TextAlignment="Center"/>
-                </StackPanel>
+                <Grid x:Name="Reading" MaxHeight="100" IsHitTestVisible="False" Margin="0,0,12,0">
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ContentControl Content="Aa" ContentTemplate="{StaticResource WordSelection}" MaxWidth="120" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    <TextBlock x:Name="Waiting" Grid.Row="1" Text="正在读图…" Style="{StaticResource Hint}" Margin="0,5,0,2" TextAlignment="Center"/>
+                </Grid>
             </Grid>
-            <TextBlock x:Name="Error" Grid.Row="2" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource Red}" Margin="20,3,20,3" Visibility="Collapsed"/>
-            <DockPanel x:Name="Tools" Grid.Row="3" Margin="17,6,13,9" LastChildFill="False">
+            <TextBlock x:Name="Error" Grid.Row="2" TextWrapping="Wrap" FontSize="12" LineHeight="17" Margin="20,3,18,2" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                <TextBlock.Style><Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{StaticResource Red}"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=StatusBadge}" Value="Stopped"><Setter Property="Foreground" Value="#855618"/></DataTrigger></Style.Triggers>
+                </Style></TextBlock.Style>
+            </TextBlock>
+            <DockPanel x:Name="Tools" Grid.Row="3" Margin="17,6,13,8" LastChildFill="False">
                 <Button x:Name="Detailed" Style="{StaticResource FollowUp}" Visibility="Collapsed" ToolTip="分步讲解上一条回答，选中文字可单独解释" AutomationProperties.Name="详细解释">
                     <StackPanel Orientation="Horizontal">
                         <Path x:Name="DetailedGlyph" Data="M1,2 H13 M1,7 H13 M1,12 H8" Stroke="{StaticResource Green}" StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,0,6,1"/>
@@ -69,7 +110,23 @@
                         <TextBlock Text="引用"/>
                     </StackPanel>
                 </Button>
-                <Button x:Name="Action" DockPanel.Dock="Right" Content="停止" Foreground="{StaticResource Green}"/>
+                <Button x:Name="Action" DockPanel.Dock="Right" Content="停止" Foreground="{StaticResource Green}" Margin="5,0,4,0" Padding="12,4">
+                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FollowUp}">
+                        <Style.Triggers><Trigger Property="Content" Value="重试"><Setter Property="Background" Value="{StaticResource Soft}"/></Trigger></Style.Triggers>
+                    </Style></Button.Style>
+                    <Button.ContentTemplate><DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="14" Height="14" Margin="0,0,6,0">
+                                <Rectangle x:Name="StopMark" Width="10" Height="10" Fill="{StaticResource Green}" RadiusX="2.5" RadiusY="2.5"/>
+                                <Path x:Name="RetryMark" Visibility="Collapsed" Style="{StaticResource LineIcon}" Data="M2,6 A5.5,5.5 0 1 1 2,10 M1,2 V6 H5"/>
+                            </Grid>
+                            <TextBlock Text="{Binding}"/>
+                        </StackPanel>
+                        <DataTemplate.Triggers><DataTrigger Binding="{Binding}" Value="重试">
+                            <Setter TargetName="StopMark" Property="Visibility" Value="Collapsed"/><Setter TargetName="RetryMark" Property="Visibility" Value="Visible"/>
+                        </DataTrigger></DataTemplate.Triggers>
+                    </DataTemplate></Button.ContentTemplate>
+                </Button>
                 <Button x:Name="Reselect" DockPanel.Dock="Right" Padding="9,4" Visibility="Collapsed" AutomationProperties.Name="重新框选">
                     <StackPanel Orientation="Horizontal">
                         <Path Stroke="{StaticResource Sub}" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M0,4 Q0,0 4,0 M8,0 Q12,0 12,4 M12,8 Q12,12 8,12 M4,12 Q0,12 0,8" VerticalAlignment="Center"/>
@@ -77,10 +134,16 @@
                     </StackPanel>
                 </Button>
                 <Button x:Name="Copy" DockPanel.Dock="Right" Padding="9,4" ToolTip="复制回答" AutomationProperties.Name="复制回答">
-                    <StackPanel Orientation="Horizontal"><TextBlock x:Name="CopyIcon" FontFamily="{StaticResource Icons}" Text="&#xE8C8;" VerticalAlignment="Center" Margin="0,1,0,0"/><TextBlock x:Name="CopyText" Text="复制回答" Margin="6,0,0,0"/></StackPanel>
+                    <StackPanel Orientation="Horizontal"><Path x:Name="CopyIcon" Style="{StaticResource LineIcon}" Width="16" Height="16" StrokeThickness="1.35" Data="{StaticResource CopyMark}"/><TextBlock x:Name="CopyText" Text="复制回答" Margin="6,0,0,0"/></StackPanel>
                 </Button>
             </DockPanel>
-            <Border x:Name="QuoteDraft" Grid.Row="4" Margin="19,0,19,7" Background="#EAF6F1" CornerRadius="13" Padding="11,2,3,2" Visibility="Collapsed">
+            <Border Grid.Row="4" Margin="17,0,17,14" Padding="7,5,5,5" Background="White" CornerRadius="23">
+                <Border.Style><Style TargetType="Border">
+                    <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#BFD8CF"/>
+                    <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#2A9C84"/></Trigger></Style.Triggers>
+                </Style></Border.Style>
+              <StackPanel>
+              <Border x:Name="QuoteDraft" Margin="0,1,1,4" Background="#EAF6F1" CornerRadius="15" Padding="11,1,2,1" Visibility="Collapsed">
                 <DockPanel>
                     <Button x:Name="RemoveQuote" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Width="27" Height="26" MinHeight="26" ToolTip="取消引用，保留问题" AutomationProperties.Name="取消引用">
                         <Path Data="M0,0 L8,8 M0,8 L8,0" Stroke="{StaticResource Sub}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
@@ -89,23 +152,19 @@
                     <Border Width="1" Margin="9,6" Background="#ACD4C9"/>
                     <TextBlock x:Name="QuotePreview" VerticalAlignment="Center" FontSize="13" Foreground="#28564F" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                 </DockPanel>
-            </Border>
-            <Border Grid.Row="5" Margin="17,0,17,17" Padding="9,6,6,6" Background="White" CornerRadius="24">
-                <Border.Style><Style TargetType="Border">
-                    <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="#BDD1CC"/>
-                    <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource Green}"/></Trigger></Style.Triggers>
-                </Style></Border.Style>
+              </Border>
                 <DockPanel>
-                    <Button x:Name="Send" ToolTip="发送 (Enter)" AutomationProperties.Name="发送追问" DockPanel.Dock="Right" Style="{StaticResource Primary}" Width="32" Height="32" Padding="0" IsEnabled="False">
-                        <Path Stroke="White" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="1.9" Data="M0,6 L6,0 12,6 M6,0 V13"/>
+                    <Button x:Name="Send" ToolTip="发送 (Enter)" AutomationProperties.Name="发送追问" DockPanel.Dock="Right" Style="{StaticResource SendButton}" IsEnabled="False">
+                        <Path Style="{StaticResource LineIcon}" StrokeThickness="1.9" Data="M1,7 L7,1 13,7 M7,1 V14"/>
                     </Button>
                     <CheckBox x:Name="Web" DockPanel.Dock="Right" Style="{StaticResource WebToggle}"/>
                     <Grid>
                         <TextBox x:Name="Question" Padding="7,4" BorderBrush="Transparent" Style="{x:Null}" Background="Transparent" BorderThickness="0"
-                                 VerticalContentAlignment="Center" FontSize="14" MaxLength="2000" IsEnabled="False" AutomationProperties.Name="追问选区内容"/>
-                        <TextBlock x:Name="Placeholder" Text="继续追问…" Margin="8,0,3,0" VerticalAlignment="Center" Foreground="#6D827F" IsHitTestVisible="False"/>
+                                  VerticalContentAlignment="Center" FontSize="14" MaxLength="2000" IsEnabled="False" CaretBrush="{StaticResource Green}" SelectionBrush="#56B9A3" AutomationProperties.Name="追问选区内容"/>
+                        <TextBlock x:Name="Placeholder" Text="继续追问…" Margin="9,0,3,0" VerticalAlignment="Center" Foreground="#607A74" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
                     </Grid>
                 </DockPanel>
+              </StackPanel>
             </Border>
         </Grid>
       </Border>

@@ -260,6 +260,7 @@ namespace HuaZhi
             transcript();
             transcriptSources();
             transcriptScrolling();
+            ReadAndQuoteInWindow();
             bool customChecked = false;
             foreach (int key in new[] { 27, 13, 13 })
             {
@@ -332,6 +333,53 @@ namespace HuaZhi
                 Equal(true, work.Contains(actual));
             }
             finally { editor.View.Close(); }
+        }
+
+        static void ReadAndQuoteInWindow()
+        {
+            string body=string.Join("\n",System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(1,48),n=>"**任务"+n+"** 已进入打印队列。"));
+            using (var stream=new PausedAnswerStream(ResponseDelta(body),ResponseDelta("\n最后一行。")+ResponseEnd))
+            {
+                var http=new EndpointStub { Reply=n=>n==1 ? StreamReply(stream) : StreamResult(ResponseDelta("后提交的文件要等待。")+ResponseEnd) };
+                using (var chat=new Chat(http))
+                {
+                    var panel=new AnswerWindow(Responses(),chat,()=>{});
+                    var w=panel.View;
+                    var output=Field<RichTextBox>(w,"Output");
+                    var question=Field<TextBox>(w,"Question");
+                    try
+                    {
+                        panel.ShowNear(new Rectangle(36,42,120,45));
+                        panel.Begin(new Bitmap(120,45));
+                        PumpUntil(()=>TranscriptText(w).Contains("任务48") && output.ExtentHeight>900);
+                        output.ScrollToVerticalOffset(ReadingTop(output,"任务21")-3);
+                        PumpUntil(()=>Math.Abs(ReadingTop(output,"任务21")-3)<3);
+                        double top=ReadingTop(output,"任务21");
+                        stream.Resume();
+                        WaitForAnswer(w);
+                        w.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        Equal(true,Math.Abs(ReadingTop(output,"任务21")-top)<4);
+                        output.Focus();
+                        SelectWords(w,"任务21");
+                        QuoteButton(w).Focus();
+                        Click(w,"Quote");
+                        PumpUntil(()=>question.IsKeyboardFocused);
+                        Equal("任务21",DraftExcerpt(w));
+                        Equal(1,http.Calls);
+                        question.Text="它为什么要等待？";
+                        var handle=new WindowInteropHelper(w).Handle;
+                        PostMessage(handle,0x0100,(IntPtr)13,(IntPtr)1);
+                        PostMessage(handle,0x0101,(IntPtr)13,(IntPtr)0xc0000001L);
+                        PumpUntil(()=>http.Calls==2);
+                        WaitForAnswer(w);
+                        Equal("任务21",QuotedLiteral(LastUserQuestion(http.Request)));
+                        Equal(true,LastUserQuestion(http.Request).Contains("它为什么要等待？"));
+                        Equal("",DraftExcerpt(w));
+                        Console.WriteLine("Native reading: line 21 retained; custom quote, focus and Enter verified.");
+                    }
+                    finally { w.Close(); }
+                }
+            }
         }
 
         static void heldFetch()

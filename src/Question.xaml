@@ -4,19 +4,26 @@
     <Window.Resources><!--theme--></Window.Resources>
     <Grid>
       <Border Style="{StaticResource Shade}" CornerRadius="26"/>
-      <Border Style="{StaticResource Surface}" CornerRadius="26" BorderBrush="#A6CFC3" Padding="0,0,9,0">
+      <Border CornerRadius="26" Padding="0,0,7,0">
+        <Border.Style>
+            <Style TargetType="Border" BasedOn="{StaticResource Surface}">
+                <Setter Property="BorderBrush" Value="#A6CFC3"/>
+                <Setter Property="Background" Value="White"/>
+                <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#51AE99"/></Trigger></Style.Triggers>
+            </Style>
+        </Border.Style>
         <DockPanel VerticalAlignment="Center">
-            <Border x:Name="DragBar" Background="Transparent" Padding="13,8,5,8" Cursor="SizeAll" ToolTip="拖动输入框">
+            <Border x:Name="DragBar" Background="Transparent" Padding="11,8,6,8" Cursor="SizeAll" ToolTip="拖动提问框和浮图">
                 <ContentControl Content="" ContentTemplate="{StaticResource Logo}"/>
             </Border>
-            <Button x:Name="Close" DockPanel.Dock="Right" Style="{StaticResource Glyph}" Content="&#xE8BB;" FontSize="12" ToolTip="取消 (Esc)" AutomationProperties.Name="取消发送"/>
-            <Button x:Name="Submit" DockPanel.Dock="Right" Style="{StaticResource Primary}" Width="32" Height="32" Margin="4,0,5,0" Padding="0" ToolTip="发送 (Enter)" AutomationProperties.Name="发送选区和问题">
-                <Path Stroke="White" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="1.7" Data="M14,0 V4 Q14,8 10,8 H0 M5,3 L0,8 5,13"/>
+            <Button x:Name="Close" DockPanel.Dock="Right" Style="{StaticResource CloseButton}" ToolTip="取消 (Esc)" AutomationProperties.Name="取消发送"/>
+            <Button x:Name="Submit" DockPanel.Dock="Right" Style="{StaticResource SendButton}" Margin="3,0,3,0" ToolTip="发送 (Enter)" AutomationProperties.Name="发送选区和问题">
+                <Path Style="{StaticResource LineIcon}" StrokeThickness="1.8" Data="M14,1 V5 Q14,9 10,9 H1 M6,4 L1,9 6,14"/>
             </Button>
             <CheckBox x:Name="Web" DockPanel.Dock="Right" Style="{StaticResource WebToggle}"/>
             <Grid>
-                <TextBox x:Name="Input" Style="{x:Null}" Background="Transparent" BorderThickness="0" FontSize="15" Padding="7,5" VerticalContentAlignment="Center" MaxLength="2000" AutomationProperties.Name="输入问题，留空回车直接解释"/>
-                <TextBlock x:Name="Hint" Text="直接回车解释，或输入问题…" Margin="9,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#5E7873" IsHitTestVisible="False"/>
+                <TextBox x:Name="Input" Style="{x:Null}" Background="Transparent" BorderThickness="0" FontSize="15" Padding="6,5" VerticalContentAlignment="Center" MaxLength="2000" CaretBrush="{StaticResource Green}" SelectionBrush="#56B9A3" AutomationProperties.Name="输入问题，留空回车直接解释"/>
+                <TextBlock x:Name="Hint" Text="回车看解释，或输入问题…" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#58736D" IsHitTestVisible="False"/>
             </Grid>
         </DockPanel>
       </Border>
