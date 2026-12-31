@@ -17,7 +17,7 @@ namespace HuaZhi
 {
     static partial class Checks
     {
-        const string Example = "**FIFO 就是先进先出。**\n\n打印机会按任务提交的顺序处理文件。比如你先提交了 10 页的报告，又提交了 1 页的申请表，申请表也要等报告打完才会开始打印。";
+        const string Example = "**FIFO 就是先进先出。**\n打印机按任务提交的先后顺序处理文件。";
 
         static void TestCancelRejectsLateCallbacks()
         {
@@ -219,7 +219,7 @@ namespace HuaZhi
                 WaitForAnswer(result.View);
                 Equal(true, http.Request.Contains(custom));
                 Equal(false, http.Request.Contains(Conversation.Intro));
-                Equal(custom, Field<TextBlock>(result.View, "Topic").Text);
+                Equal(true, TranscriptText(result.View).TrimStart().StartsWith(custom,StringComparison.Ordinal));
                 followUp.Text = "再简短一些";
                 Field<Button>(result.View,"Send").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 WaitForAnswer(result.View);
@@ -519,6 +519,12 @@ namespace HuaZhi
             var setup = SaveView(configured.View, dir, "settings-configured", (int)configured.View.Width, double.PositiveInfinity);
             SaveView(configured.View, dir, "settings-configured-small", 320, double.PositiveInfinity);
             configured.View.Close();
+            var longKey = Config("https://api.example.com/v1").Edit("https://api.example.com/v1","demo-vision","Alt + Q",false,new string('x',100));
+            var masked = new SettingsWindow(longKey, s=>{}).View;
+            SaveView(masked,dir,"settings-long-mask",320,double.PositiveInfinity);
+            Field<PasswordBox>(masked,"Password").Password=new string('y',100);
+            SaveView(masked,dir,"settings-long-typing",320,double.PositiveInfinity);
+            masked.Close();
             var notes = new WhatsNewWindow().View;
             SaveView(notes,dir,"whats-new",(int)notes.Width,double.PositiveInfinity);
             SaveView(notes,dir,"whats-new-compact",320,340);
@@ -539,13 +545,19 @@ namespace HuaZhi
             var prompt = new QuestionWindow(new Bitmap(32, 24), (img, text, kept, web) => img.Dispose(),true);
             var entry = SaveView(prompt.View, dir, "input", (int)prompt.View.Width, prompt.View.Height);
             prompt.View.Close();
-            using (var chat = new Chat(new EndpointStub()))
+            using (var chat = new Chat(new EndpointStub { Reply=n=>n==1 ? Chunks(Example) :
+                Chunks("先提交 10 页报告，再提交 1 页申请表。即使申请表更短，也要等报告打完。") }))
             {
                 var result = new AnswerWindow(Config(), chat, () => {}, null, true);
                 result.Begin(new Bitmap(48, 28));
                 WaitForAnswer(result.View);
-                AnswerText.Render(Field<RichTextBox>(result.View, "Output").Document, Example);
-                var response = SaveView(result.View, dir, "answer", (int)result.View.Width, result.View.Height);
+                SaveView(result.View,dir,"answer",(int)result.View.Width,result.View.Height);
+                SelectWords(result.View,"先进先出");
+                SaveView(result.View,dir,"selection-actions",464,368);
+                SaveView(result.View,dir,"selection-actions-small",338,333);
+                Click(result.View,"Example");
+                WaitForAnswer(result.View);
+                var response = SaveView(result.View,dir,"transcript",464,388);
                 var pair = new Media.DrawingVisual();
                 var menu = TrayMenuExample(dir);
                 double leftHeight = setup.Height;
@@ -567,12 +579,20 @@ namespace HuaZhi
                 var image = new RenderTargetBitmap(2032, (int)(height * 2), 192, 192, Media.PixelFormats.Pbgra32);
                 image.Render(pair);
                 SavePng(image, Path.Combine(dir, "preview.png"));
+                SaveView(result.View,dir,"transcript-small",338,353);
                 AnswerText.Render(Field<RichTextBox>(result.View,"Output").Document,
                     "### 先入队的任务先打印\n1. 把报告和申请表依次加入队列 `jobs`，队首就是报告。\n" +
                     "2. `pop(0)` 取出队首，剩下申请表。\n```python\njobs = ['报告', '申请表']\nif jobs:\n    print(jobs.pop(0))\n```\n" +
                     "若第 $i$ 份文件有 $n_i$ 页，总页数为 $n_1 + n_2 = 10 + 1 = 11$。");
                 SaveView(result.View,dir,"answer-structured",464,522);
                 SaveView(result.View,dir,"answer-structured-small",338,410);
+                AnswerText.Render(Field<RichTextBox>(result.View,"Output").Document,
+                    "### 两份文件，平均每份多少页？\n报告 10 页，申请表 1 页。令 $n_i$ 表示第 $i$ 份文件的页数。\n"+
+                    @"总页数为 $\sum_{i=1}^{2} n_i = 10 + 1 = 11$。" + "\n" +
+                    @"平均页数为 $\frac{10+1}{2} = 5.5$。" + "\n" +
+                    @"若按页数的平方求平均后再开方，均方根为" + "\n" + @"$$\sqrt{\frac{10^2+1^2}{2}} \approx 7.11$$");
+                SaveView(result.View,dir,"formulas",464,468);
+                SaveView(result.View,dir,"formulas-small",338,505);
                 result.View.Close();
             }
             var http = new EndpointStub { Reply = n => n == 1 ? Chunks("<search>Python release</search>") :
@@ -584,6 +604,12 @@ namespace HuaZhi
                 WaitForAnswer(webResult.View);
                 SaveView(webResult.View,dir,"web",(int)webResult.View.Width,webResult.View.Height);
                 SaveView(webResult.View,dir,"web-small",338,333);
+                Field<CheckBox>(webResult.View,"Web").IsChecked=false;
+                http.Reply = n=>Chunks("在 Downloads 页面选择 Windows，再按系统架构选择安装包。");
+                Field<TextBox>(webResult.View,"Question").Text="Windows 该选哪个？";
+                Click(webResult.View,"Send");
+                WaitForAnswer(webResult.View);
+                SaveView(webResult.View,dir,"web-history",464,489);
                 webResult.View.Close();
             }
         }

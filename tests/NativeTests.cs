@@ -256,6 +256,9 @@ namespace HuaZhi
             var selection = DragFixture(false);
             DragFixture(true);
             CheckKeptSelection(selection);
+            linkedPanel();
+            transcript();
+            transcriptSources();
             bool customChecked = false;
             foreach (int key in new[] { 27, 13, 13 })
             {
@@ -464,7 +467,7 @@ namespace HuaZhi
                 var password=Field<PasswordBox>(w,"Password");
                 var mask=Field<TextBlock>(w,"KeyMask");
                 var hint=Field<TextBlock>(w,"KeyHint");
-                Equal(true,mask != null && mask.IsVisible && mask.Text.Length > 0);
+                Equal(true,mask != null && mask.IsVisible && mask.Text == new string(password.PasswordChar,Fake.Length));
                 Equal(false,hint.IsVisible);
                 Equal("",password.Password);
                 password.Focus();
@@ -487,6 +490,23 @@ namespace HuaZhi
                 Equal(newService,saved.Address);
                 Equal(newModel,saved.Model);
                 Equal(newKey,saved.ResolveKey());
+                var reopened=new SettingsWindow(saved,s=>{});
+                try
+                {
+                    reopened.ShowNear(null);
+                    var empty=Field<PasswordBox>(reopened.View,"Password");
+                    var savedDots=Field<TextBlock>(reopened.View,"KeyMask");
+                    Equal(true,savedDots.IsVisible && savedDots.Text==new string(empty.PasswordChar,newKey.Length));
+                    Equal("",empty.Password);
+                    empty.Focus();
+                    PumpUntil(()=>empty.IsKeyboardFocused);
+                    IntPtr second=new WindowInteropHelper(reopened.View).Handle;
+                    PostMessage(second,0x100,(IntPtr)46,(IntPtr)1);
+                    PostMessage(second,0x101,(IntPtr)46,(IntPtr)0xc0000001L);
+                    PumpUntil(()=>!savedDots.IsVisible && Field<TextBlock>(reopened.View,"KeyHint").IsVisible);
+                    Equal("",savedDots.Text);
+                }
+                finally { reopened.View.Close(); }
                 Console.WriteLine("Settings: masked key cleared with Backspace, empty key blocked, replacement saved for the new service.");
             }
             finally { if (w.IsVisible) w.Close(); }

@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -42,6 +43,7 @@ namespace HuaZhi
         readonly Settings settings;
         readonly RequestOwner owner = new RequestOwner();
         readonly RichTextBox output;
+        readonly AnswerTranscript transcript;
         readonly TextBox question;
         readonly TextBlock status, waiting;
         readonly Button copy, action, send, reselect, sources, detailed, example;
@@ -50,13 +52,16 @@ namespace HuaZhi
         readonly StringBuilder response = new StringBuilder();
         Conversation conversation;
         string pending = Conversation.Intro;
+        string heading;
+        bool quoted, selectionError, selectionActions;
 
         public AnswerWindow(Settings options, Chat client, Action openSettings, Action selectAgain = null,
-                            bool? smartSearch = null) : base("Answer")
+                            bool? smartSearch = null, Action<string> copyText = null) : base("Answer")
         {
             settings = options;
             chat = client;
             output = Get<RichTextBox>("Output");
+            transcript = new AnswerTranscript(output,ButtonNamed("Latest"),(System.Windows.Media.Brush)View.Resources["Green"]);
             question = Get<TextBox>("Question");
             web = Get<CheckBox>("Web");
             web.IsChecked = smartSearch ?? options.SmartSearch;
@@ -80,8 +85,9 @@ namespace HuaZhi
             // A fast reply can restore both buttons between the two presses of a double click.
             foreach (var quick in new[] { detailed, example })
                 quick.PreviewMouseLeftButtonDown += (s,e) => { if (e.ClickCount > 1) e.Handled = true; };
-            detailed.Click += delegate { Ask("请结合原选区详细解释刚才的回答。分步说明关键依据和中间过程，着重讲清容易卡住的地方。", "详细解释"); };
-            example.Click += delegate { Ask("请围绕刚才的回答举一个具体的例子。把例子里的每一步和选区中的关键点对应起来，说明最后的结果。", "举个例子"); };
+            detailed.Click += delegate { Ask(detailed); };
+            example.Click += delegate { Ask(example); };
+            output.SelectionChanged += delegate { UpdateQuickActions(); };
             Get<DockPanel>("Tools").SizeChanged += (s,e) => {
                 if (!e.WidthChanged) return;
                 Get<TextBlock>("CopyText").Visibility = Get<TextBlock>("ReselectText").Visibility =
@@ -102,13 +108,16 @@ namespace HuaZhi
                 owner.Stop();
                 ClearSources();
                 conversation = null;
+                pending = heading = null;
                 response.Clear();
-                output.Document.Blocks.Clear();
+                transcript.Clear();
                 question.Clear();
             };
+            copyText = copyText ?? Clipboard.SetText;
             copy.Click += delegate {
+                if (!copy.IsEnabled || response.Length == 0) return;
                 try {
-                    Clipboard.SetText(response.ToString());
+                    copyText(response.ToString());
                     Get<TextBlock>("CopyText").Text = "已复制";
                     Get<TextBlock>("CopyIcon").Text = "\uE73E";
                     copy.ToolTip = "已复制";
@@ -129,7 +138,7 @@ namespace HuaZhi
         public void Begin(Bitmap cut, string initial = Conversation.Intro)
         {
             pending = initial;
-            if (pending != Conversation.Intro) ShowQuestion();
+            heading = initial == Conversation.Intro ? null : initial;
             Run(cut);
         }
 
@@ -141,22 +150,55 @@ namespace HuaZhi
             hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void Ask(string preset = null, string title = null)
+        void UpdateQuickActions()
         {
-            if (owner.Busy || conversation == null || !conversation.HasAnswer) return;
-            if (preset == null ? !send.IsEnabled : detailed.Visibility != Visibility.Visible) return;
-            pending = preset ?? question.Text.Trim();
-            if (preset == null) question.Clear();
-            ShowQuestion(title);
-            Run(null);
+            if (selectionError) { Error(""); selectionError = false; }
+            bool selected = !output.Selection.IsEmpty;
+            if (selectionActions == selected) return;
+            selectionActions = selected;
+            var explain = Get<TextBlock>("DetailedLabel");
+            var sample = Get<TextBlock>("ExampleLabel");
+            explain.Text = selected ? "解释所选" : "详细解释";
+            sample.Text = selected ? "举例说明" : "举个例子";
+            AutomationProperties.SetName(detailed,selected ? "解释选中的文字" : explain.Text);
+            AutomationProperties.SetName(example,selected ? "围绕选中的文字举例" : sample.Text);
+            detailed.ToolTip = selected ? "发送追问，只解释选中的内容" : "分步讲解上一条回答，选中文字可单独解释";
+            example.ToolTip = selected ? "发送追问，围绕选中的内容举例" : "为上一条回答举例，选中文字可单独举例";
         }
 
-        void ShowQuestion(string title = null)
+        void Ask(Button quick = null)
         {
-            var topic = Get<TextBlock>("Topic");
-            topic.Text = title ?? pending;
-            topic.ToolTip = pending;
-            Get<FrameworkElement>("TopicBox").Visibility = Visibility.Visible;
+            if (owner.Busy || conversation == null || !conversation.HasAnswer) return;
+            if (quick == null ? !send.IsEnabled : quick.Visibility != Visibility.Visible) return;
+            string selected = null;
+            if (quick != null && !output.Selection.IsEmpty)
+            {
+                selected = transcript.SelectedText(question.MaxLength);
+                if (selected.Length == 0 || selected.Length > question.MaxLength)
+                {
+                    selectionError = true;
+                    Error(selected.Length == 0 ? "请选择要追问的文字。" : "请选中不超过 2000 个字符再追问。");
+                    return;
+                }
+            }
+            quoted = selected != null;
+            if (quick == null)
+            {
+                heading = pending = question.Text.Trim();
+                question.Clear();
+            }
+            else
+            {
+                pending = Conversation.QuickQuestion(quick == example,selected);
+                heading = quick == example ? "举个例子" : quoted ? "解释" : "详细解释";
+                if (quoted)
+                {
+                    string excerpt = selected.Replace('\r',' ').Replace('\n',' ');
+                    if (excerpt.Length > 48) excerpt = excerpt.Substring(0,char.IsHighSurrogate(excerpt[47]) ? 47 : 48) + "…";
+                    heading += " · “" + excerpt + "”";
+                }
+            }
+            Run(null);
         }
 
         void ClearSources()
@@ -201,13 +243,15 @@ namespace HuaZhi
         {
             var attempt = owner.Start();
             var token = attempt.Token;
+            var previousSources = sources.ContextMenu;
             ClearSources();
+            transcript.Begin(heading,previousSources,quoted);
             web.IsEnabled = false;
             Conversation context = conversation;
             string prompt = pending;
             status.Text = settings.Thinking ? "正在思考…" : "正在解读…";
             waiting.Text = context != null && context.HasAnswer ? "正在回答追问…" : "正在读图…";
-            reading.Visibility = Visibility.Visible;
+            reading.Visibility = heading == null ? Visibility.Visible : Visibility.Collapsed;
             detailed.Visibility = example.Visibility = Visibility.Collapsed;
             reselect.Visibility = Visibility.Collapsed;
             action.Content = "停止";
@@ -217,15 +261,14 @@ namespace HuaZhi
             if (View.IsActive && !question.IsKeyboardFocused) question.Focus();
             Get<TextBlock>("CopyText").Text = "复制回答";
             Get<TextBlock>("CopyIcon").Text = "\uE8C8";
-            copy.ToolTip = "复制回答";
+            copy.ToolTip = "复制本轮回答原文";
             response.Clear();
-            output.Document.Blocks.Clear();
             RefreshInput();
             Error("");
             Dispatcher ui = View.Dispatcher;
             var turn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
                 if (owner.Current(attempt)) status.Text = waiting.Text = phase;
-            }));
+            }),quoted);
             Task.Run(async delegate {
                 string answer = null, error = "";
                 try
@@ -264,7 +307,7 @@ namespace HuaZhi
             reading.Visibility = Visibility.Collapsed;
             status.Text = "正在回答…";
             response.Append(part);
-            output.AppendText(part);
+            transcript.Append(part);
             copy.IsEnabled = true;
         }
 
@@ -273,15 +316,16 @@ namespace HuaZhi
             web.IsEnabled = true;
             status.Text = label;
             waiting.Text = conversation == null ? "请按 " + settings.Hotkey + " 重新框选。" : "可以重试，或按 " + settings.Hotkey + " 重新框选。";
-            reading.Visibility = response.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+            reading.Visibility = response.Length == 0 && heading == null ? Visibility.Visible : Visibility.Collapsed;
             reselect.Visibility = Visibility.Visible;
             action.Content = "重试";
             action.Visibility = success || conversation == null ? Visibility.Collapsed : Visibility.Visible;
-            if (response.Length > 0) AnswerText.Render(output.Document, response.ToString());
+            transcript.Finish(response.ToString(),success);
             detailed.Visibility = example.Visibility = success ? Visibility.Visible : Visibility.Collapsed;
+            UpdateQuickActions();
             question.IsEnabled = conversation != null && conversation.HasAnswer;
             RefreshInput();
-            if (question.IsEnabled && !question.IsKeyboardFocused && View.IsActive && output.Selection.IsEmpty) question.Focus();
+            if (question.IsEnabled && !question.IsKeyboardFocused && View.IsActive && !output.IsKeyboardFocusWithin && output.Selection.IsEmpty) question.Focus();
             Error(error);
         }
     }

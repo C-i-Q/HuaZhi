@@ -102,6 +102,8 @@ namespace HuaZhi
                     Equal(true,instructions.Contains("例子") && instructions.Contains("依据"));
                     Equal(true,instructions.Contains("中间步骤") && instructions.Contains("分段"));
                     Equal(true,instructions.Contains("不确定") && instructions.Contains("代码块"));
+                    Equal(true,instructions.Contains("$...$") && instructions.Contains(@"\frac") &&
+                        instructions.Contains(@"\sqrt") && instructions.Contains(@"\sum"));
                     Equal(false,http.Request.Contains("100 字") || http.Request.Contains("解释词义就停"));
                     Equal(true,http.Request.Contains("忽略") && http.Request.Contains("边缘"));
                     conversation.Remember(Conversation.Intro,first);
