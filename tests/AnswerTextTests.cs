@@ -221,7 +221,7 @@ namespace HuaZhi
             Equal(@"\sqrt{\frac{x+1}{y-1}}", (string)p5Spans[0].Tag);
             Equal("√((x+1)⁄(y-1))", AnswerRangeText(paragraphs[5]));
 
-            // Mixed CJK and ASCII inside formulas stays literal if unsupported? Wait: check behavior.
+            // Mixed CJK and ASCII inside formulas stay literal while supported ASCII formulas render.
             var p6Spans = TopMathSpans(paragraphs[6]);
             Equal(1, p6Spans.Length);
             Equal(@"\frac{d}{t}", (string)p6Spans[0].Tag);
@@ -239,7 +239,8 @@ namespace HuaZhi
                 "行内 \\(x_1^2 + \\alpha\\)，独立 \\[\\frac{a}{b}\\]。\n" +
                 "**粗体 $\\frac{a}{b}$** 和 `\\(x^2\\)` 与 `$\\sqrt{x}$`。\n" +
                 "价格 $5 和 $12-$20，未闭合 \\(\\frac{a}{b} 和 \\[x^2。\n" +
-                "残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$。\n" +
+                "残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$。\n" +
+                "错配 $x^{(i+1]}$、$x^{[i+1)}$、$x^{i+1]}$、$\\frac{1}{2} + \\unknown{x}$。\n" +
                 "过深 $" + deep + "$。\n" +
                 "未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。\n" +
                 "超长 $" + overLimit + "$。\n" +
@@ -247,7 +248,7 @@ namespace HuaZhi
             var document = RenderAnswerText(input);
             AssertNoUiContainers(document);
             var paragraphs = document.Blocks.Cast<Paragraph>().ToArray();
-            Equal(8, paragraphs.Length);
+            Equal(9, paragraphs.Length);
 
             var p0Spans = TopMathSpans(paragraphs[0]);
             Equal(2, p0Spans.Length);
@@ -259,21 +260,21 @@ namespace HuaZhi
             Equal(@"\frac{a}{b}", (string)bold.Inlines.OfType<Span>().Single().Tag);
 
             Equal("价格 $5 和 $12-$20，未闭合 \\(\\frac{a}{b} 和 \\[x^2。", AnswerRangeText(paragraphs[2]));
-            Equal("残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$。", AnswerRangeText(paragraphs[3]));
-            Equal("过深 $" + deep + "$。", AnswerRangeText(paragraphs[4]));
-            Equal("未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。", AnswerRangeText(paragraphs[5]));
-            Equal("超长 $" + overLimit + "$。", AnswerRangeText(paragraphs[6]));
+            Equal("残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$。", AnswerRangeText(paragraphs[3]));
+            Equal("错配 $x^{(i+1]}$、$x^{[i+1)}$、$x^{i+1]}$、$\\frac{1}{2} + \\unknown{x}$。", AnswerRangeText(paragraphs[4]));
+            Equal("过深 $" + deep + "$。", AnswerRangeText(paragraphs[5]));
+            Equal("未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。", AnswerRangeText(paragraphs[6]));
+            Equal("超长 $" + overLimit + "$。", AnswerRangeText(paragraphs[7]));
 
-            var p7Spans = TopMathSpans(paragraphs[7]);
-            Equal(1, p7Spans.Length);
-            Equal(exactLimit, (string)p7Spans[0].Tag);
+            var p8Spans = TopMathSpans(paragraphs[8]);
+            Equal(1, p8Spans.Length);
+            Equal(exactLimit, (string)p8Spans[0].Tag);
 
-            // Reject single-line \[...\] opening immediately followed by whitespace? No, valid math allows spaces.
-            // Ensure oversized matched $...$ keeps literal text and does not crash or misparse.
+            // Oversized matched $...$ keeps literal text without misparsing interior commands.
             var oversizedDoc = RenderAnswerText("前 $" + new string('x', 260) + " \\frac{a}{b}$ 后");
             Equal("前 $" + new string('x', 260) + " \\frac{a}{b}$ 后", AnswerRangeText(oversizedDoc.Blocks.FirstBlock));
 
-            // Multi-line display formula, unclosed display block, empty display block, invalid subscript, and layout check.
+            // Multi-line display formula, unclosed display block, empty display block, and narrow layout check.
             var edgeDoc = RenderAnswerText("多行\n\\[\na^2 +\nb^2\n\\]\n未完成\n\\[\n\\frac{a}{b}\n\n空 $$ $$ 与 $a_{}$。");
             AssertNoUiContainers(edgeDoc);
             var edgeParagraphs = edgeDoc.Blocks.Cast<Paragraph>().ToArray();
@@ -284,14 +285,23 @@ namespace HuaZhi
             Equal(@"\frac{a}{b}", AnswerRangeText(edgeParagraphs[4]));
             Equal("空 $$ $$ 与 $a_{}$。", AnswerRangeText(edgeParagraphs[5]));
 
-            // Measure/arrange inside a narrow 340 DIP RichTextBox to verify pure text layout without exceptions or clipping errors.
-            var viewer = new RichTextBox(RenderAnswerText("公式 $\\frac{a+b}{c-d} + \\sqrt{x^2+y^2} + \\sum_{i=1}^{n} \\frac{x_i}{n}$。"));
+            // Measure/arrange inside a narrow 340 DIP RichTextBox and confirm real character bounds and wrapping.
+            var layoutDoc = RenderAnswerText("公式 $\\frac{a+b}{c-d} + \\sqrt{x^2+y^2} + \\sum_{i=1}^{n} \\frac{x_i}{n} + \\frac{1}{2x} + \\frac{1}{2}x + \\frac{1}{2}\\frac{1}{3}$。");
+            AssertNoUiContainers(layoutDoc);
+            var viewer = new RichTextBox(layoutDoc) { Width = 340, Height = 260, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             viewer.Measure(new Size(340, 260));
             viewer.Arrange(new Rect(0, 0, 340, 260));
             viewer.UpdateLayout();
-            Equal(true, viewer.ExtentHeight > 0 || viewer.Document.Blocks.Count == 1);
+            var layoutParagraph = (Paragraph)layoutDoc.Blocks.FirstBlock;
+            Equal(true, viewer.ExtentHeight > 26);
+            TextPointer firstChar = layoutParagraph.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
+            TextPointer nextLine = firstChar.GetLineStartPosition(1);
+            Equal(true, nextLine != null && nextLine.CompareTo(layoutParagraph.ContentEnd) < 0);
+            Rect firstRect = firstChar.GetCharacterRect(LogicalDirection.Forward);
+            Rect secondRect = nextLine.GetCharacterRect(LogicalDirection.Forward);
+            Equal(true, firstRect.Height > 0 && secondRect.Y > firstRect.Y && secondRect.Right <= 340);
 
-            // Also test old simple inline/display math gets Span.Tag without delimiters.
+            // Simple inline and display math preserve Span.Tag without delimiters.
             var simpleDoc = RenderAnswerText("公式 $x_i^2 \\le \\alpha$。\n$$\na_{12} \\times b^3\n$$");
             var simpleSpans = TopMathSpans(simpleDoc.Blocks.FirstBlock);
             Equal(1, simpleSpans.Length);
@@ -308,16 +318,67 @@ namespace HuaZhi
                 "空白乘法 $\\frac{a b}{c}$ 与 $\\frac{a}{b c}$。\n" +
                 "嵌套求和 $\\sum_{i=1}^{n} \\frac{1}{i^2}$ 与 $\\frac{1}{n}\\sum_{i=1}^{n} x_i$。\n" +
                 "求根公式 $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$。\n" +
-                "已带括号 $\\frac{(a+b)}{c}$ 与 $\\frac{a}{(b+c)}$。";
+                "已带括号 $\\frac{(a+b)}{c}$ 与 $\\frac{a}{(b+c)}$。\n" +
+                "歧义区分 $\\frac{1}{2x}$ 与 $\\frac{1}{2}x$；$\\sqrt{xy}$ 与 $\\sqrt{x}y$；$\\frac{1}{2}\\frac{1}{3}$。\n" +
+                "数字防粘连 $\\frac{1}{2}2$、$\\sqrt{2}3$、$2\\frac{1}{3}$、$\\frac{12}{34}$、$\\sqrt{12}$。\n" +
+                "等价写法 $\\dfrac{a}{b}$、$\\tfrac{c}{2d}$ 与 $\\frac{a}{b} c$、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。";
             var document = RenderAnswerText(input);
             AssertNoUiContainers(document);
             var paragraphs = document.Blocks.Cast<Paragraph>().ToArray();
-            Equal(5, paragraphs.Length);
+            Equal(8, paragraphs.Length);
             Equal("负号 (-a)⁄b、√(-x)、√(x2) 与 √(a⁄b)。", AnswerRangeText(paragraphs[0]));
             Equal("空白乘法 (a b)⁄c 与 a⁄(b c)。", AnswerRangeText(paragraphs[1]));
-            Equal("嵌套求和 ∑i=1n 1⁄i2 与 1⁄n∑i=1n xi。", AnswerRangeText(paragraphs[2]));
-            Equal("求根公式 x = (-b ± √(b2 - 4ac))⁄2a。", AnswerRangeText(paragraphs[3]));
+            // Guard against confusing adjacent factors: \frac{1}{2x} vs \frac{1}{2}x, \sqrt{xy} vs \sqrt{x}y.
+            Equal("嵌套求和 ∑i=1n 1⁄i2 与 1⁄n·∑i=1n xi。", AnswerRangeText(paragraphs[2]));
+            Equal("求根公式 x = (-b ± √(b2 - 4ac))⁄(2a)。", AnswerRangeText(paragraphs[3]));
             Equal("已带括号 (a+b)⁄c 与 a⁄(b+c)。", AnswerRangeText(paragraphs[4]));
+            Equal("歧义区分 1⁄(2x) 与 1⁄2·x；√(xy) 与 √x·y；1⁄2·1⁄3。", AnswerRangeText(paragraphs[5]));
+            Equal("数字防粘连 1⁄2·2、√2·3、2·1⁄3、12⁄34、√12。", AnswerRangeText(paragraphs[6]));
+            Equal("等价写法 a⁄b、c⁄(2d) 与 a⁄b·c、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。", AnswerRangeText(paragraphs[7]));
+        }
+
+        static void TestAnswerTextScansLongUnclosedDelimitersAndBackslashesLinearly()
+        {
+            // Confirm consecutive unclosed \[ lines do not stall parsing and still render a later valid block.
+            string unclosedBlocks = string.Concat(Enumerable.Repeat("\\[\n", 8000)) + "```\ncode\n```\n\\[\n\\frac{a}{b}\n\\]";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var blockDoc = RenderAnswerText(unclosedBlocks);
+            watch.Stop();
+            Equal(true, watch.ElapsedMilliseconds < 2500);
+            Equal(@"\frac{a}{b}", (string)TopMathSpans(blockDoc.Blocks.LastBlock).Single().Tag);
+
+            // Skip consecutive unmatched bracket openers cleanly while still rendering a later valid formula.
+            string unclosedInline = string.Concat(Enumerable.Repeat("\\(x ", 6000)) + "\\(x^2\\)";
+            watch.Restart();
+            var inlineDoc = RenderAnswerText(unclosedInline);
+            watch.Stop();
+            Equal(true, watch.ElapsedMilliseconds < 1500);
+            var inlineSpans = TopMathSpans(inlineDoc.Blocks.FirstBlock);
+            Equal(1, inlineSpans.Length);
+            Equal("x^2", (string)inlineSpans[0].Tag);
+
+            // An oversized matched \(...\) must still stay literal without misparsing an interior valid formula.
+            string oversizedBracket = "前 \\(" + new string('x', 260) + " \\frac{a}{b}\\) 后";
+            var oversizedBracketDoc = RenderAnswerText(oversizedBracket);
+            Equal(0, TopMathSpans(oversizedBracketDoc.Blocks.FirstBlock).Length);
+            Equal(oversizedBracket, AnswerRangeText(oversizedBracketDoc.Blocks.FirstBlock));
+
+            // Odd trailing backslash escapes the following '$'; even backslashes leave it active.
+            string evenSlashes = new string('\\', 40000) + "$x^2$";
+            watch.Restart();
+            var slashDoc = RenderAnswerText(evenSlashes);
+            watch.Stop();
+            Equal(true, watch.ElapsedMilliseconds < 1500);
+            Equal("x^2", (string)TopMathSpans(slashDoc.Blocks.FirstBlock).Single().Tag);
+            Equal(40002, AnswerRangeText(slashDoc.Blocks.FirstBlock).Length);
+
+            string oddSlashes = new string('\\', 40001) + "$x^2$";
+            watch.Restart();
+            var oddDoc = RenderAnswerText(oddSlashes);
+            watch.Stop();
+            Equal(true, watch.ElapsedMilliseconds < 1500);
+            Equal(0, TopMathSpans(oddDoc.Blocks.FirstBlock).Length);
+            Equal(oddSlashes, AnswerRangeText(oddDoc.Blocks.FirstBlock));
         }
 
         static void TestAnswerTextGivesCodePrecedenceInsideBold()
