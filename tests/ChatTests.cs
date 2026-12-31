@@ -194,6 +194,98 @@ namespace HuaZhi
             }
         }
 
+        static void TestTruncatedFrameKeepsTextWithoutTreatingItAsSuccess()
+        {
+            const string frame="data: {\"choices\":[{\"delta\":{\"content\":\"后半句\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n";
+            var http=new EndpointStub();
+            using (var chat=new Chat(http))
+            {
+                foreach (string prefix in new[]{"","data: {\"choices\":[{\"delta\":{\"content\":\"开头\"}}]}\n\n"})
+                {
+                    http.Reply=n=>StreamResult(prefix+frame);
+                    var shown=new StringBuilder();
+                    try { Send(chat,Config(),new Conversation(SampleUri),"问题",s=>shown.Append(s)); throw new Exception(); }
+                    catch (ChatError e)
+                    {
+                        Equal(prefix.Length==0 ? "后半句" : "开头后半句",shown.ToString());
+                        Equal(true,e.Message.Contains("上限") || e.Message.Contains("截断"));
+                    }
+                }
+                // A filter or unsupported tool response is not a length-limited text answer.
+                http.Reply=n=>StreamResult(frame.Replace("length","content_filter"));
+                var filtered=new StringBuilder();
+                Throws<ChatError>(()=>Send(chat,Config(),new Conversation(SampleUri),"问题",s=>filtered.Append(s)));
+                Equal("",filtered.ToString());
+                Equal(3,http.Calls);
+            }
+        }
+
+        static void TestTruncatedOverlongChunkKeepsSafePrefix()
+        {
+            string prefix=new string('字',39999);
+            foreach (var options in new[]{Config(),Responses()})
+            {
+                string last="段落结束";
+                var http=new EndpointStub { Reply=n=>options.Format==ApiFormat.Responses ?
+                    StreamResult(ResponseDelta(prefix)+ResponseDelta(last)+ResponseEnd) : Chunks(prefix,last) };
+                using (var chat=new Chat(http))
+                {
+                    foreach (string suffix in new[]{"段落结束","\U0001f4c4结束"})
+                    {
+                        last=suffix;
+                        var shown=new StringBuilder();
+                        try { Send(chat,options,new Conversation(SampleUri),"问题",s=>shown.Append(s)); throw new Exception(); }
+                        catch (ChatError e)
+                        {
+                            Equal(true,e.Message.Contains("过长") || e.Message.Contains("上限"));
+                            Equal(suffix[0]=='段' ? prefix+"段" : prefix,shown.ToString());
+                        }
+                    }
+                    Equal(2,http.Calls);
+                }
+            }
+        }
+
+        static void TestMalformedStreamDistinguishesBrokenReplyFromBadSetup()
+        {
+            foreach (var options in new[]{Config(),Responses()})
+            {
+                string start=options.Format==ApiFormat.Responses ? ResponseDelta("已收到") :
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"已收到\"}}]}\n\n";
+                var http=new EndpointStub { Reply=n=>StreamResult(start+"data: [invalid-client-data]\n\n") };
+                using (var chat=new Chat(http))
+                {
+                    var shown=new StringBuilder();
+                    try { Send(chat,options,new Conversation(SampleUri),"问题",s=>shown.Append(s)); throw new Exception(); }
+                    catch (ChatError e)
+                    {
+                        Equal("已收到",shown.ToString());
+                        Equal(true,e.Message.Contains("格式") && e.Message.Contains("不完整"));
+                        Equal(false,e.Message.Contains("invalid-client-data") || e.Message.Contains("设置"));
+                    }
+                    Equal(1,http.Calls);
+                }
+            }
+        }
+
+        static void TestTransientRetryReportsBeforeWaitingAndCanBeStopped()
+        {
+            foreach (int status in new[]{429,502,503,504})
+            {
+                var http=new EndpointStub { Reply=n=>n==1 ? new HttpResponseMessage((HttpStatusCode)status) : StreamResult(Good) };
+                using (var stop=new CancellationTokenSource())
+                using (var chat=new Chat(http))
+                {
+                    string notice=null;
+                    var turn=new SearchTurn(false,s=>{ notice=s; stop.Cancel(); });
+                    Throws<OperationCanceledException>(()=>chat.SendAsync(Config(),new Conversation(SampleUri),"问题",
+                        _=>{},stop.Token,turn).GetAwaiter().GetResult());
+                    Equal(true,notice.Contains("重试"));
+                    Equal(1,http.Calls);
+                }
+            }
+        }
+
         sealed class PendingRead : Stream
         {
             readonly TaskCompletionSource<int> result = new TaskCompletionSource<int>();

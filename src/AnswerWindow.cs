@@ -51,11 +51,13 @@ namespace HuaZhi
         readonly FrameworkElement reading;
         readonly StringBuilder response = new StringBuilder();
         AnswerStream delivery;
-        Conversation conversation;
+        Task<Conversation> conversation;
         string pending = Conversation.Intro;
         string heading;
         AnswerQuote quote;
-        bool selectionError, selectionActions, copied;
+        bool selectionError, selectionActions, copied, restoredQuestion;
+
+        bool HasImage { get { return conversation != null && !conversation.IsFaulted; } }
 
         public AnswerWindow(Settings options, Chat client, Action openSettings, Action selectAgain = null,
                             bool? smartSearch = null, Action<string> copyText = null) : base("Answer")
@@ -84,9 +86,12 @@ namespace HuaZhi
             send = ButtonNamed("Send");
             detailed = ButtonNamed("Detailed");
             example = ButtonNamed("Example");
-            // A fast reply can restore both buttons between the two presses of a double click.
-            foreach (var quick in new[] { detailed, example })
+            // A double click must not repeat a quick action or turn Stop into Retry.
+            foreach (var quick in new[] { detailed, example, action })
+            {
                 quick.PreviewMouseLeftButtonDown += (s,e) => { if (e.ClickCount > 1) e.Handled = true; };
+                quick.PreviewKeyDown += (s,e) => { if (e.IsRepeat && (e.Key==Key.Enter || e.Key==Key.Space)) e.Handled=true; };
+            }
             detailed.Click += delegate { Ask(detailed); };
             example.Click += delegate { Ask(example); };
             output.SelectionChanged += delegate { UpdateQuickActions(); };
@@ -130,11 +135,23 @@ namespace HuaZhi
                 catch (Exception) { Error("剪贴板正忙，请再试一次。"); }
             };
             action.Click += delegate {
-                if (owner.Busy) { CloseStream(true); owner.Stop(); End("已停止", "", false); }
-                else if (conversation != null) Run(null);
+                if (action.Visibility != Visibility.Visible) return;
+                if (owner.Busy)
+                {
+                    CloseStream(true);
+                    owner.Stop();
+                    End("已停止",response.Length==0 ? "" : "回答不完整。可以重试，也可以换个问题。",false);
+                }
+                else if (HasImage)
+                {
+                    // Only remove a prefill that the reader has not touched. A custom draft
+                    // neither replaces the retried prompt nor gets sent with it.
+                    if (restoredQuestion) question.Clear();
+                    Run();
+                }
             };
             send.Click += delegate { Ask(); };
-            question.TextChanged += delegate { RefreshInput(); };
+            question.TextChanged += delegate { restoredQuestion=false; RefreshInput(); };
             question.KeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter) { e.Handled = true; if (!e.IsRepeat) Ask(); }
             };
@@ -144,14 +161,17 @@ namespace HuaZhi
         {
             pending = initial;
             heading = initial == Conversation.Intro ? null : initial;
-            Run(cut);
+            // Encoding belongs to this selection, not the first network attempt. An immediate
+            // stop and manual retry can share this work without re-reading the screen.
+            conversation = Task.Run(() => { using (cut) return new Conversation(RegionMath.Encode(cut)); });
+            Run();
         }
 
         void RefreshInput()
         {
-            send.IsEnabled = !owner.Busy && conversation != null && conversation.HasAnswer && !string.IsNullOrWhiteSpace(question.Text);
+            send.IsEnabled = !owner.Busy && HasImage && !string.IsNullOrWhiteSpace(question.Text);
             var hint = Get<TextBlock>("Placeholder");
-            hint.Text = owner.Busy ? "可先写下追问…" : "继续追问…";
+            hint.Text = owner.Busy ? "可先写下追问…" : action.Visibility==Visibility.Visible ? "换个问题，或点重试…" : "继续追问…";
             hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -173,7 +193,7 @@ namespace HuaZhi
 
         void Ask(Button quick = null)
         {
-            if (owner.Busy || conversation == null || !conversation.HasAnswer) return;
+            if (owner.Busy || !HasImage) return;
             if (quick == null ? !send.IsEnabled : quick.Visibility != Visibility.Visible) return;
             AnswerQuote selected = null;
             if (quick != null && !output.Selection.IsEmpty)
@@ -197,7 +217,7 @@ namespace HuaZhi
                 pending = Conversation.QuickQuestion(quick == example,quote == null ? null : quote.Text);
                 heading = quick == example ? "举个例子" : quote == null ? "详细解释" : "解释";
             }
-            Run(null);
+            Run();
         }
 
         void ClearSources()
@@ -242,11 +262,11 @@ namespace HuaZhi
             delivery = null;
         }
 
-        // Context, search phases and completion keep their FIFO order. Completion explicitly
+        // Search phases and completion keep their FIFO order. Completion explicitly
         // drains the text buffer because its timer runs below paint and input priority.
         static void Post(Dispatcher ui, Action callback) { ui.BeginInvoke(callback); }
 
-        void Run(Bitmap cut)
+        void Run()
         {
             CloseStream(false);
             var attempt = owner.Start();
@@ -255,14 +275,15 @@ namespace HuaZhi
             ClearSources();
             transcript.Begin(heading,previousSources,quote);
             web.IsEnabled = false;
-            Conversation context = conversation;
+            var source = conversation;
             string prompt = pending;
             status.Text = settings.Thinking ? "正在思考…" : "正在解读…";
-            waiting.Text = context != null && context.HasAnswer ? "正在回答追问…" : "正在读图…";
+            waiting.Text = heading == null ? "正在读图…" : "正在回答…";
             reading.Visibility = heading == null ? Visibility.Visible : Visibility.Collapsed;
             detailed.Visibility = example.Visibility = Visibility.Collapsed;
             reselect.Visibility = Visibility.Collapsed;
             action.Content = "停止";
+            action.ToolTip = "停止生成，保留已收到的内容";
             action.Visibility = Visibility.Visible;
             copy.IsEnabled = false;
             question.IsEnabled = true;
@@ -278,13 +299,10 @@ namespace HuaZhi
             }),quote != null);
             Task.Run(async delegate {
                 string answer = null, error = "";
+                Conversation context = null;
                 try
                 {
-                    if (cut != null)
-                    {
-                        using (cut) context = new Conversation(RegionMath.Encode(cut));
-                        Post(ui, () => { if (owner.Current(attempt)) conversation = context; });
-                    }
+                    context = await source.ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
                     answer = await chat.SendAsync(settings,context,prompt,stream.Write,token,turn).ConfigureAwait(false);
                 }
@@ -296,24 +314,33 @@ namespace HuaZhi
                     Post(ui, () => {
                         using (attempt)
                         {
-                            if (!owner.Finish(attempt)) return;
+                            if (!owner.Finish(attempt))
+                            {
+                                // A stop during encoding can leave the retry controls visible
+                                // for an image that later failed to encode. Never affect a new turn.
+                                if (source.IsFaulted && source==conversation && !owner.Busy) End("无法读图",error,false);
+                                return;
+                            }
                             CloseStream(true);
                             if (answer != null) context.Remember(prompt, answer);
-                            bool searched = answer != null && turn.Sources.Count > 0;
+                            bool searched = turn.Sources.Count > 0;
                             if (searched) ShowSources(turn);
-                            End(searched ? "已联网" : answer != null ? "已回答" : "解读中断", error, answer != null);
+                            if (searched && answer==null) error="已找到来源，未完成汇总。"+error;
+                            End(answer==null ? "回答中断" : searched ? "已联网" : "已回答",error,answer!=null);
                         }
                     });
                 }
             });
         }
 
-        void ResetCopy()
+        void ResetCopy(bool partial = false)
         {
             copied = false;
-            Get<TextBlock>("CopyText").Text = "复制回答";
+            string label = partial ? "复制片段" : "复制回答";
+            Get<TextBlock>("CopyText").Text = label;
+            AutomationProperties.SetName(copy,label);
             Get<TextBlock>("CopyIcon").Text = "\uE8C8";
-            copy.ToolTip = "复制本轮回答原文";
+            copy.ToolTip = partial ? "仅复制已收到的部分回答" : "复制本轮回答原文";
         }
 
         void Append(string part)
@@ -333,15 +360,23 @@ namespace HuaZhi
         {
             web.IsEnabled = true;
             status.Text = label;
-            waiting.Text = conversation == null ? "请按 " + settings.Hotkey + " 重新框选。" : "可以重试，或按 " + settings.Hotkey + " 重新框选。";
+            waiting.Text = HasImage ? "已保留选区，可重试或换个问题。" : "请按 " + settings.Hotkey + " 重新框选。";
             reading.Visibility = response.Length == 0 && heading == null ? Visibility.Visible : Visibility.Collapsed;
             reselect.Visibility = Visibility.Visible;
             action.Content = "重试";
-            action.Visibility = success || conversation == null ? Visibility.Collapsed : Visibility.Visible;
+            action.ToolTip = "重新发送原问题，保留输入框里的草稿";
+            action.Visibility = success || !HasImage ? Visibility.Collapsed : Visibility.Visible;
+            if (!success && response.Length>0) ResetCopy(true);
             transcript.Finish(response.ToString(),success);
             detailed.Visibility = example.Visibility = success ? Visibility.Visible : Visibility.Collapsed;
             UpdateQuickActions();
-            question.IsEnabled = conversation != null && conversation.HasAnswer;
+            question.IsEnabled = HasImage;
+            if (!success && HasImage && question.Text.Length==0 && heading!=null && heading==pending)
+            {
+                question.Text = heading;
+                question.CaretIndex = heading.Length;
+                restoredQuestion = true;
+            }
             RefreshInput();
             if (question.IsEnabled && !question.IsKeyboardFocused && View.IsActive && !output.IsKeyboardFocusWithin && output.Selection.IsEmpty) question.Focus();
             Error(error);

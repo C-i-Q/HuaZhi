@@ -136,7 +136,8 @@ namespace HuaZhi
                     Equal(1,http.Calls);
                     Click(w,"Action");
                     Equal("已停止",Field<TextBlock>(w,"Status").Text);
-                    Equal(false,Field<Button>(w,"Send").IsEnabled);
+                    Equal(true,input.IsEnabled && Field<Button>(w,"Send").IsEnabled);
+                    Equal(1,http.Calls); // An explicit edit is allowed; nothing was queued.
                     Equal("暂存的追问",input.Text);
                     Click(w,"Action");
                     WaitForAnswer(w);

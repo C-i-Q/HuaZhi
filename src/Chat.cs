@@ -87,6 +87,7 @@ namespace HuaZhi
                 case 404: detail = "请检查接口地址和模型 ID。"; break;
                 case 413: detail = "图片过大，请缩小选区。"; break;
                 case 429: detail = "请求过多或额度不足，请稍后再试。"; break;
+                case 502: case 503: case 504: detail = "服务繁忙或未及时响应，请稍后重试。"; break;
                 default: detail = code >= 300 && code < 400 ? "为保护密钥，已阻止跳转，请填写最终地址。" : "服务暂不可用，请稍后重试。"; break;
             }
             return new ChatError(detail + " (" + code + ")");
@@ -122,18 +123,21 @@ namespace HuaZhi
                 using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop))
                 {
                     deadline.CancelAfter(TimeSpan.FromSeconds(settings.Thinking ? 180 : 90));
+                    bool received = false;
                     try
                     {
-                        return await AnswerAsync(settings, conversation, question, chunk, deadline.Token,
+                        return await AnswerAsync(settings, conversation, question, part => { received=true; chunk(part); }, deadline.Token,
                             turn ?? new SearchTurn(settings.SmartSearch)).ConfigureAwait(false);
                     }
                     catch (Exception e)
                     {
                         stop.ThrowIfCancellationRequested();
-                        if (deadline.IsCancellationRequested) throw new ChatError("等待超时，请重试或缩小选区。");
+                        if (deadline.IsCancellationRequested) throw new ChatError(received ?
+                            "等待超时，回答不完整。请重试或分段提问。" : "等待超时，请重试或缩小选区。");
                         if (e is ChatError) throw;
                         if (e is HttpRequestException || e is IOException || e is WebException)
-                            throw new ChatError("网络连接失败，请检查网络和接口地址。");
+                            throw new ChatError(received ? "网络连接中断，回答不完整。请重试。" : "网络连接失败，请检查网络和接口地址。");
+                        if (received) throw new ChatError("响应格式异常，回答不完整。请重试。");
                         throw new ChatError("无法完成请求，请检查设置和接口返回格式。");
                     }
                 }
@@ -146,10 +150,10 @@ namespace HuaZhi
         {
             string instructions = turn.Instructions(question);
             if (instructions == "")
-                return await RequestAsync(settings,conversation.Messages(settings.Format,question),chunk,ct).ConfigureAwait(false);
+                return await RequestAsync(settings,conversation.Messages(settings.Format,question),chunk,ct,turn.Report).ConfigureAwait(false);
 
             string first = await RequestAsync(settings,conversation.Messages(settings.Format,question,instructions),
-                part => turn.Accept(part,chunk),ct).ConfigureAwait(false);
+                part => turn.Accept(part,chunk),ct,turn.Report).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (!turn.WantsSearch(first,chunk)) return first;
             turn.Report("正在搜索…");
@@ -160,13 +164,13 @@ namespace HuaZhi
             var messages = conversation.Messages(settings.Format,question,turn.SummaryRules());
             messages.Add(new { role = "user", content = turn.Evidence() });
             var final = new SearchTurn(false);
-            string answer = await RequestAsync(settings,messages,part => final.Accept(part,chunk),ct).ConfigureAwait(false);
+            string answer = await RequestAsync(settings,messages,part => final.Accept(part,chunk),ct,turn.Report).ConfigureAwait(false);
             if (final.WantsSearch(answer,chunk)) throw new ChatError("已有结果不足以核实，请换个关键词重试。");
             return answer;
         }
 
         async Task<string> RequestAsync(Settings settings, List<object> messages,
-                                        Action<string> chunk, CancellationToken ct)
+                                        Action<string> chunk, CancellationToken ct, Action<string> report)
         {
             string key = settings.ResolveKey();
             if (string.IsNullOrEmpty(key)) throw new ChatError("没有可用密钥，请打开设置。");
@@ -214,6 +218,7 @@ namespace HuaZhi
                         if (attempt != 0 || (code != 429 && code != 502 && code != 503 && code != 504)) throw ChatError.Http(code);
                     }
                 }
+                report("服务繁忙，正在重试…");
                 await Task.Delay(800, ct).ConfigureAwait(false);
             }
         }
@@ -239,6 +244,7 @@ namespace HuaZhi
         sealed class TextPart { public string content { get; set; } }
 
         const int EventLimit = 1024 * 1024;
+        const int AnswerLimit = 40000;
 
         static async Task<string> ReadEvent(StreamReader reader, CancellationToken ct)
         {
@@ -277,6 +283,7 @@ namespace HuaZhi
                 Frame frame = json.Deserialize<Frame>(data);
                 if (frame == null || frame.error != null) throw new ChatError("服务端中止了解读，请稍后重试。");
                 string text;
+                bool lengthLimit = false;
                 if (format == ApiFormat.Responses)
                 {
                     // Only deltas carry new text. Done and completed events may repeat the full answer.
@@ -286,7 +293,7 @@ namespace HuaZhi
                             (frame.response.status == null || frame.response.status == "completed"));
                         break;
                     }
-                    if (frame.type == "response.incomplete") throw new ChatError("回答被截断，请重试或缩小选区。");
+                    if (frame.type == "response.incomplete") throw new ChatError("回答被截断，请重试或分段提问。");
                     if (frame.type == "error" || frame.type == "response.failed" || frame.type == "response.cancelled")
                         throw new ChatError("服务端中止了解读，请稍后重试。");
                     if (frame.type != "response.output_text.delta" && frame.type != "response.refusal.delta") continue;
@@ -298,14 +305,24 @@ namespace HuaZhi
                     Choice choice = frame.choices[0];
                     text = choice.delta == null ? null : choice.delta.content;
                     if (choice.finish_reason == "stop") finished = true;
-                    else if (!string.IsNullOrEmpty(choice.finish_reason)) throw new ChatError("回答被截断，请重试或缩小选区。");
+                    else if (choice.finish_reason == "length") lengthLimit = true;
+                    else if (!string.IsNullOrEmpty(choice.finish_reason)) throw new ChatError("服务未完成回答，请换个方式提问。");
                 }
                 if (!string.IsNullOrEmpty(text))
                 {
-                    if (text.Length + output.Length > 40000) throw new ChatError("回答过长，请缩小选区或问题范围。");
+                    if (text.Length + output.Length > AnswerLimit)
+                    {
+                        int take = AnswerLimit - output.Length;
+                        if (take > 0 && char.IsHighSurrogate(text[take-1])) take--;
+                        if (take > 0) chunk(text.Substring(0,take));
+                        throw new ChatError("回答过长，已保留前面的内容。请分段提问。");
+                    }
                     output.Append(text);
                     chunk(text);
                 }
+                // A text delta and a length limit can share the last frame. Display that delta
+                // but never commit the incomplete turn to the conversation.
+                if (lengthLimit) throw new ChatError("已达到模型输出上限，回答不完整。请分段提问。");
             }
             if (!finished) throw new ChatError("连接提前断开，回答可能不完整。请重试。");
             if (string.IsNullOrWhiteSpace(output.ToString())) throw new ChatError("未收到回答，请检查模型是否支持图片。");
