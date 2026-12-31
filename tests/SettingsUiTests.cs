@@ -209,6 +209,56 @@ namespace HuaZhi
             }
         }
 
+        static void TestRestoringQueriedKeyAfterEditKeepsServiceBinding()
+        {
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            Settings saved=null;
+            var editor=new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub));
+            int requests=0;
+            editor.RequestingModels+=()=>requests++;
+            var w=editor.View;
+            try
+            {
+                var password=Field<PasswordBox>(w,"Password");
+                password.Password="first-key";
+                Click(w,"FetchModels");
+                PumpUntil(()=>Field<Grid>(w,"Picker").Visibility==Visibility.Visible);
+                Click(w,"Back");
+                password.Password="first-keyx";
+                password.Password="first-key";
+                Field<TextBox>(w,"Address").Text="https://other.invalid/v1";
+                Field<TextBox>(w,"Model").Text="other-vision";
+                Click(w,"FetchModels");
+                Equal(1,requests);
+                password.Password="  first-key  ";
+                Click(w,"Save");
+                Equal(null,saved);
+                password.Password="second-key";
+                Click(w,"Save");
+                Equal("second-key",saved.ResolveKey());
+            }
+            finally { w.Close(); }
+        }
+
+        static void TestClearingModelSurvivesAddressUndo()
+        {
+            Settings saved=null;
+            var w=new SettingsWindow(Config(),s=>saved=s).View;
+            try
+            {
+                var model=Field<TextBox>(w,"Model");
+                var address=Field<TextBox>(w,"Address");
+                model.Clear();
+                address.Text=Service+"/other";
+                address.Text=Service;
+                Equal("",model.Text);
+                Click(w,"Save");
+                Equal(null,saved);
+                Equal(Visibility.Visible,Field<TextBlock>(w,"Error").Visibility);
+            }
+            finally { w.Close(); }
+        }
+
         static void TestFullEndpointSelectsFormatAndUsesOneSuffixForModelsAndChat()
         {
             const string root="https://demo.invalid:8443/gateway/vision/v1";

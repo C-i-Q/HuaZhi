@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Forms.Integration;
@@ -181,8 +184,8 @@ namespace HuaZhi
         readonly CheckBox think, smartSearch;
         readonly Settings original;
         readonly Action<Settings> apply;
-        bool keyEdited;
-        string queriedKeyAddress;
+        bool keyEdited, restoreModel;
+        readonly Dictionary<string,string> queriedKeys = new Dictionary<string,string>();
 
         public SettingsWindow(Settings options, Action<Settings> save, SettingsClient client = null, Action exitForUpdate = null) : base("Settings")
         {
@@ -200,7 +203,7 @@ namespace HuaZhi
             smartSearch.IsChecked = options.SmartSearch;
             if (options.Configured) ButtonNamed("Save").Content = "保存设置";
             SetupActions(client,exitForUpdate);
-            model.TextChanged += delegate { Error(""); Refresh(); };
+            model.TextChanged += delegate { restoreModel = false; Error(""); Refresh(); };
             password.PasswordChanged += delegate { EditKey(); };
             password.PreviewKeyDown += (s,e) => {
                 if ((e.Key == Key.Back || e.Key == Key.Delete) && ShowSavedKey)
@@ -251,22 +254,33 @@ namespace HuaZhi
         void EditKey()
         {
             keyEdited = true;
-            queriedKeyAddress = null;
             InvalidateModels();
             Refresh();
         }
 
+        // Remember which service received a draft, without retaining copies of its plaintext.
+        static string KeyTag(string key)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(key);
+            try
+            {
+                using (var sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(bytes));
+            }
+            finally { Array.Clear(bytes,0,bytes.Length); }
+        }
+
         string KeyInput()
         {
-            if (queriedKeyAddress != null && queriedKeyAddress != serviceAddress)
+            if (!keyEdited) return "";
+            string input = password.Password.Trim();
+            if (input.Length == 0) throw new ArgumentException("请填写此接口的 API 密钥。");
+            string service;
+            if (queriedKeys.Count > 0 && queriedKeys.TryGetValue(KeyTag(input),out service) && service != serviceAddress)
             {
                 password.Focus();
                 password.SelectAll();
                 throw new ArgumentException("此密钥已用于其他地址，请填写当前服务的 API 密钥。");
             }
-            string input = password.Password;
-            if (keyEdited && string.IsNullOrWhiteSpace(input))
-                throw new ArgumentException("请填写此接口的 API 密钥。");
             return input;
         }
 

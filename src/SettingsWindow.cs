@@ -72,9 +72,13 @@ namespace HuaZhi
                 finally { detecting = false; }
                 if (serviceAddress != previous)
                 {
-                    // Only the prefilled model belongs to the old service. Keep manual edits.
-                    if (previous == original.Address && model.Text == original.Model) model.Clear();
-                    if (SameService && model.Text.Length == 0) model.Text = original.Model;
+                    // Restore only a model we cleared ourselves, never a user's deletion.
+                    if (SameService && restoreModel) model.Text = original.Model;
+                    else if (original.Configured && previous == original.Address && model.Text == original.Model)
+                    {
+                        model.Clear();
+                        restoreModel = true;
+                    }
                     if (!SameService) think.IsChecked = false;
                 }
                 AddressGuide();
@@ -147,6 +151,7 @@ namespace HuaZhi
                 if (client != null) client.Dispose();
                 models = null;
                 list.ItemsSource = null;
+                queriedKeys.Clear();
                 password.Clear();
             };
         }
@@ -205,7 +210,7 @@ namespace HuaZhi
             try { key = original.ListingKey(service,KeyInput()); }
             catch (ArgumentException e) { Error(e.Message); return; }
             // An unsubmitted draft can be entered first. Once sent, it belongs to that service.
-            if (keyEdited) queriedKeyAddress = service;
+            if (keyEdited) queriedKeys[KeyTag(key)] = service;
             if (RequestingModels != null) RequestingModels();
             Error("");
             RunLookup(true,ct => client.ModelsAsync(service,key,ct),(ids,error) => {
