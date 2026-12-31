@@ -23,15 +23,59 @@ namespace HuaZhi
 
         public static void Render(BlockCollection blocks, string text)
         {
+            Render(blocks,text,-1);
+        }
+
+        // Resolve just the reader's current character, not a per-character map of the whole answer.
+        // Keep the element until it is attached: a pointer inside a detached Bold is not stable.
+        sealed class ReadingMark
+        {
+            public int Line, Column;
+            TextElement target;
+            int offset;
+
+            public ReadingMark(string source, int position)
+            {
+                for (int i=0; i<position && i<source.Length; i++)
+                {
+                    if (source[i]!='\r' && source[i]!='\n') { Column++; continue; }
+                    if (source[i]!='\n' || i==0 || source[i-1]!='\r') Line++;
+                    Column=0;
+                }
+            }
+
+            public void Locate(TextElement element, int index=0)
+            {
+                if (target!=null) return;
+                target=element;
+                var run=element as Run;
+                if (run!=null) offset=Math.Max(0,Math.Min(index,run.Text.Length-1));
+            }
+
+            public TextPointer Position()
+            {
+                return target==null ? null : target.ContentStart.GetPositionAtOffset(offset,LogicalDirection.Forward);
+            }
+        }
+
+        public static TextPointer Render(BlockCollection blocks, string text, int sourceOffset)
+        {
             blocks.Clear();
             bool hasBlocks = false;
-            string[] lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            text = text ?? "";
+            var mark = sourceOffset<0 ? null : new ReadingMark(text,sourceOffset);
+            string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             int[] displayEnds = FindDisplayEnds(lines);
             for (int index = 0; index < lines.Length; index++)
             {
                 string line = lines[index];
                 string content = line.TrimStart();
-                if (string.IsNullOrWhiteSpace(content)) continue;
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    // Empty source lines collapse into paragraph spacing. Prefer the next real line.
+                    if (mark!=null && mark.Line==index) { mark.Line++; mark.Column=0; }
+                    continue;
+                }
 
                 char fence = content[0];
                 int fenceLength = FenceLength(content);
@@ -43,7 +87,7 @@ namespace HuaZhi
                     while (close < lines.Length && !ClosesFence(lines[close], fence, fenceLength, indent)) close++;
                     if (close == lines.Length)
                     {
-                        AddLiteralLines(NewParagraph(blocks), lines, index, close);
+                        AddLiteralLines(NewParagraph(blocks), lines, index, close,mark);
                         break;
                     }
 
@@ -53,7 +97,9 @@ namespace HuaZhi
                     code.LineHeight = 22;
                     code.Background = Highlight;
                     code.Padding = new Thickness(10, 7, 10, 7);
-                    AddLiteralLines(code, lines, index + 1, close);
+                    AddLiteralLines(code, lines, index + 1, close,mark);
+                    if (mark!=null && (mark.Line==index || mark.Line==close))
+                        mark.Locate(mark.Line==close && code.Inlines.LastInline!=null ? (TextElement)code.Inlines.LastInline : code);
                     hasBlocks = true;
                     index = close;
                     continue;
@@ -65,8 +111,12 @@ namespace HuaZhi
                     var paragraph = NewParagraph(blocks);
                     string formula = string.Join(" ", lines, index + 1, displayClose - index - 1).Trim();
                     Span math = FormulaText.Format(formula, paragraph.FontSize);
-                    if (math != null) paragraph.Inlines.Add(math);
-                    else AddLiteralLines(paragraph, lines, index, displayClose + 1);
+                    if (math != null)
+                    {
+                        paragraph.Inlines.Add(math);
+                        if (mark!=null && mark.Line>=index && mark.Line<=displayClose) mark.Locate(math);
+                    }
+                    else AddLiteralLines(paragraph, lines, index, displayClose + 1,mark);
                     hasBlocks = true;
                     index = displayClose;
                     continue;
@@ -91,8 +141,12 @@ namespace HuaZhi
                     SetListIndent(prose, marker, line.Length - content.Length);
                     content = content.Substring(bodyStart);
                 }
-                AddInlines(prose.Inlines, content, prose.FontSize);
+                var here=mark!=null && mark.Line==index ? mark : null;
+                if (here!=null) here.Column=Math.Max(0,here.Column-(line.Length-content.Length));
+                AddInlines(prose.Inlines, content, prose.FontSize,here);
+                if (here!=null) here.Locate(prose);
             }
+            return mark==null ? null : mark.Position();
         }
 
         static Brush MakeBrush(byte red, byte green, byte blue)
@@ -126,12 +180,14 @@ namespace HuaZhi
             return length >= count && string.IsNullOrWhiteSpace(line.Substring(start + length));
         }
 
-        static void AddLiteralLines(Paragraph paragraph, string[] lines, int start, int end)
+        static void AddLiteralLines(Paragraph paragraph, string[] lines, int start, int end, ReadingMark mark)
         {
             for (int index = start; index < end; index++)
             {
                 if (index > start) paragraph.Inlines.Add(new LineBreak());
                 if (lines[index].Length > 0) paragraph.Inlines.Add(new Run(lines[index]));
+                if (mark!=null && mark.Line==index)
+                    mark.Locate((TextElement)paragraph.Inlines.LastInline ?? paragraph,mark.Column);
             }
         }
 
@@ -266,8 +322,9 @@ namespace HuaZhi
             return ends;
         }
 
-        static void AddInlines(InlineCollection inlines, string text, double fontSize)
+        static void AddInlines(InlineCollection inlines, string text, double fontSize, ReadingMark mark, int origin=0)
         {
+            int column=mark==null ? -1 : mark.Column-origin;
             int[] codeEnds = CodeEnds(text);
             bool[] oddSlash = BuildBackslashRunParity(text);
             int[] brackets = BracketMathEnds(text,oddSlash);
@@ -294,7 +351,7 @@ namespace HuaZhi
                     if (close > start && MarkerLength(text, close) == length && !IsEscaped(oddSlash, close))
                     {
                         var bold = new Bold();
-                        AddInlines(bold.Inlines, text.Substring(start, close - start), fontSize);
+                        AddInlines(bold.Inlines, text.Substring(start, close - start), fontSize,mark,origin+start);
                         styled = bold;
                     }
                 }
@@ -321,11 +378,20 @@ namespace HuaZhi
                 }
 
                 if (styled == null) { index = start; continue; }
-                if (literal < index) inlines.Add(new Run(text.Substring(literal, index - literal)));
+                if (literal < index)
+                {
+                    inlines.Add(new Run(text.Substring(literal, index - literal)));
+                    if (column>=literal && column<index) mark.Locate(inlines.LastInline,column-literal);
+                }
                 inlines.Add(styled);
+                if (column>=index && column<close+length) mark.Locate(styled,column-start);
                 literal = index = close + length;
             }
-            if (literal < text.Length) inlines.Add(new Run(text.Substring(literal)));
+            if (literal < text.Length)
+            {
+                inlines.Add(new Run(text.Substring(literal)));
+                if (column>=literal && column<text.Length) mark.Locate(inlines.LastInline,column-literal);
+            }
         }
 
         static int FindDollarMathEnd(string text, int start, int length, bool[] oddSlash)

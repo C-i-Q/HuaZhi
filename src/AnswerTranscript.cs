@@ -107,15 +107,50 @@ namespace HuaZhi
             return !view.Selection.IsEmpty && view.Selection.End.CompareTo(body.ContentStart)>0;
         }
 
+        int ReadingOffset(out double top)
+        {
+            top = 0;
+            if (follow != Follow.None || view.VerticalOffset <= 1 || view.ViewportHeight <= 0 || !view.Selection.IsEmpty) return -1;
+            // Do not move a reader looking at an earlier turn or at the question heading.
+            var point = view.GetPositionFromPoint(new Point(2,Math.Min(12,view.ViewportHeight/2)),true);
+            if (point == null || point.Parent != stream) return -1;
+            var before = point.GetCharacterRect(LogicalDirection.Forward);
+            if (before.IsEmpty) return -1;
+            // If the first line is clipped, keep the first fully readable line in place.
+            if (before.Top < -1)
+            {
+                var next = point.GetLineStartPosition(1);
+                if (next != null && next.Parent == stream)
+                {
+                    var bounds = next.GetCharacterRect(LogicalDirection.Forward);
+                    if (!bounds.IsEmpty && bounds.Top < view.ViewportHeight) { point=next; before=bounds; }
+                }
+            }
+            top = before.Top;
+            return stream.ContentStart.GetOffsetToPosition(point);
+        }
+
         void FormatWhenReady()
         {
             if (deferred == null || SelectingBody()) return;
             var text = deferred;
             deferred = null;
+            double top;
+            int offset = ReadingOffset(out top);
+            TextPointer target;
             using (view.DeclareChangeBlock())
             {
                 stream = null;
-                AnswerText.Render(body.Blocks,text);
+                target = AnswerText.Render(body.Blocks,text,offset);
+            }
+            if (target != null)
+            {
+                // A pixel offset alone would refer to different words after paragraph spacing,
+                // list indentation, code fonts and the shorter typeset expressions take effect.
+                view.UpdateLayout();
+                var after = target.GetCharacterRect(LogicalDirection.Forward);
+                if (!after.IsEmpty && Math.Abs(after.Top-top) > 0.5)
+                    view.ScrollToVerticalOffset(view.VerticalOffset+after.Top-top);
             }
             FollowResponse();
         }
