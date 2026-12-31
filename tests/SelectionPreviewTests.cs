@@ -1,11 +1,64 @@
-using System;
+﻿using System;
 using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace HuaZhi
 {
     static partial class Checks
     {
+        static void linkedPanel()
+        {
+            var work = Screen.PrimaryScreen.WorkingArea;
+            var area = new Rectangle(work.Left + 70,work.Top + 50,60,40);
+            var http = new EndpointStub();
+            using (var chat = new Chat(http))
+            using (var cut = new Bitmap(60, 40))
+            {
+                var answer = new AnswerWindow(Config(), chat, () => {});
+                var prompt = new QuestionWindow(cut, (image, text, retained, web) => {
+                    answer.ShowNear(retained.Bounds, retained);
+                    answer.Begin(image, text);
+                });
+                try
+                {
+                    prompt.ShowSelection(area);
+                    foreach (var panel in new PanelWindow[] { prompt, answer })
+                    {
+                        if (panel == answer)
+                        {
+                            Click(prompt.View,"Submit");
+                            WaitForAnswer(answer.View);
+                        }
+                        var input = Field<System.Windows.Controls.TextBox>(panel.View,panel == prompt ? "Input" : "Question");
+                        PumpUntil(()=>input.IsKeyboardFocused);
+                        var before = WindowBounds(panel.View);
+                        var narrow = new Rectangle(work.Left,work.Top,before.Width-25,work.Height);
+                        var next = panel.Preview.Bounds;
+                        next.Offset(8,6);
+                        // Simulate the destination work area; never change real monitor settings.
+                        var move = typeof(SelectionPreview).GetMethod("MoveTogether",BindingFlags.Instance|BindingFlags.NonPublic);
+                        move.Invoke(panel.Preview,new object[]{next,narrow});
+                        panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        var actual = WindowBounds(panel.View);
+                        Console.WriteLine("Linked {0}: width {1} -> {2} inside {3}",panel.GetType().Name,before.Width,actual.Width,narrow.Width);
+                        Equal(true,narrow.Contains(actual));
+                        Equal(narrow.Width,actual.Width);
+                        Equal(false,next.IntersectsWith(actual));
+                        Equal(next,panel.Preview.Bounds);
+                        Equal(area.Size,panel.Preview.ImageArea.Size);
+                        Equal(true,input.IsKeyboardFocused);
+                        Equal(panel == prompt ? 0 : 1,http.Calls);
+                    }
+                }
+                finally
+                {
+                    answer.View.Close();
+                    prompt.View.Close();
+                }
+            }
+        }
+
         static void TestKeptSelectionOwnsOnlyItsCroppedDisplayCopy()
         {
             var bounds = new Rectangle(-175, -40, 300, 110);

@@ -137,12 +137,15 @@ namespace HuaZhi
             var linked = RegionMath.Follow(Bounds, next, panel, work);
             // Submit both moves in a single update. Leave keyboard focus and Z order intact.
             const uint moveOnly = 0x0215; // NOSIZE | NOZORDER | NOACTIVATE | NOOWNERZORDER
+            // A narrower destination may need the companion reduced to its work area.
+            // Never resize the original crop or send a resize for an ordinary drag.
+            uint panelFlags = linked.Size == panel.Size ? moveOnly : moveOnly & ~1u;
             IntPtr batch = BeginDeferWindowPos(2);
             if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
-            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, 0, 0, moveOnly);
+            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
             if (batch != IntPtr.Zero && EndDeferWindowPos(batch)) return;
             SetWindowPos(Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
-            SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, 0, 0, moveOnly);
+            SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
