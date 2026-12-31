@@ -47,24 +47,24 @@
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel Margin="25,22,25,6">
                         <DockPanel>
-                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M2,1 H16 Q18,1 18,3 V12 Q18,14 16,14 H2 Q0,14 0,12 V3 Q0,1 2,1 Z M4,5 H4.5 M9,5 H9.5 M14,5 H14.5 M5,10 H13"/></Border>
+                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M3,1 H15 Q18,1 18,4 V11 Q18,14 15,14 H9 L4,18 V14 H3 Q0,14 0,11 V4 Q0,1 3,1 Z M4,6 H14 M4,10 H10"/></Border>
                             <StackPanel>
-                                <TextBlock Text="可以先填密钥" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="填写或粘贴 API 地址时，刚输入的密钥会保留。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="回看上文，划词追问" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="向上滚动回看这次问答。选中文字后，点「解释所选」或「举例说明」就能接着问。关窗后清空。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel Margin="0,18,0,18">
-                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 H1 M0,6 H1 M0,12 H1 M6,0 H16 M6,6 H16 M6,12 H13"/></Border>
+                            <Border Style="{StaticResource NoteIcon}"><TextBlock Text="∑" FontFamily="Cambria Math" FontSize="20" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
                             <StackPanel>
-                                <TextBlock Text="直接查看已保存的设置" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="重新打开设置就能看到 API 基础地址和模型 ID。密钥用圆点遮住，直接输入即可替换。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="对照原图读公式" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="提问框和回答窗会尽量避开浮图。常用分式、根号和求和符号也能直接读了。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
                             <Border Style="{StaticResource NoteIcon}"><TextBlock Text="&#xE71B;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
                             <StackPanel>
-                                <TextBlock Text="换服务时保护原密钥" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="已保存或已用于获取模型的密钥只用于原服务。换服务时，请填写新密钥并确认模型 ID。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="保存后密钥圆点数保持一致" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="重开设置时，圆点数量与已保存的密钥长度一致。直接输入即可替换。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>

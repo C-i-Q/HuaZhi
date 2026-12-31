@@ -182,7 +182,7 @@ namespace HuaZhi
                 Equal(true,stub.HasAgent);
                 Equal(new Version(1,10,0),latest.Version);
                 Equal(false,latest.CanInstall);
-                Equal(new Version(1,3,1),ReleaseInfo.Current);
+                Equal(new Version(1,4,0),ReleaseInfo.Current);
             }
         }
 

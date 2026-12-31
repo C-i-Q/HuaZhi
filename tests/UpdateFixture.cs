@@ -7,9 +7,9 @@ using System.Threading;
 [assembly: AssemblyTitle("划知")]
 [assembly: AssemblyProduct("划知 · 选区解释助手")]
 #if initial
-[assembly: AssemblyVersion("1.3.0.0")]
-#else
 [assembly: AssemblyVersion("1.3.1.0")]
+#else
+[assembly: AssemblyVersion("1.4.0.0")]
 #endif
 
 namespace HuaZhi
@@ -25,7 +25,7 @@ namespace HuaZhi
                 using (var done=EventWaitHandle.OpenExisting(File.ReadAllText("test-event"))) done.Set();
                 return 0;
             }
-            try { UpdateInstaller.Install(File.ReadAllBytes("candidate.bin"),new Version(1,3,1)); return 0; }
+            try { UpdateInstaller.Install(File.ReadAllBytes("candidate.bin"),new Version(1,4,0)); return 0; }
             catch (Exception) { return 1; }
         }
     }
