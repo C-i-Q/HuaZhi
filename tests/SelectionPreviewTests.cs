@@ -1,11 +1,128 @@
 ﻿using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace HuaZhi
 {
     static partial class Checks
     {
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+        [DllImport("user32.dll",EntryPoint="SendMessageW")] static extern IntPtr NotifyRect(IntPtr hwnd, int message, IntPtr side, ref Bounds rect);
+
+        // Exercise the HWND hook and actual placements, without moving the physical pointer
+        // or starting a system modal loop that would require a person's input to exit.
+        static void PanelStep(IntPtr hwnd, Rectangle next, bool resizing=false)
+        {
+            var rect = new Bounds { Left=next.Left, Top=next.Top, Right=next.Right, Bottom=next.Bottom };
+            NotifyRect(hwnd,resizing ? 0x0214 : 0x0216,resizing ? (IntPtr)1 : IntPtr.Zero,ref rect); // WM_SIZING or WM_MOVING
+            Equal(true,SetWindowPos(hwnd,IntPtr.Zero,next.X,next.Y,next.Width,next.Height,resizing ? 0x0014u : 0x0015u));
+        }
+
+        static Rectangle Translate(Rectangle rect, int dx, int dy)
+        {
+            rect.Offset(dx,dy);
+            return rect;
+        }
+
+        static void CheckPanelDrag(PanelWindow panel, Rectangle work)
+        {
+            var w=panel.View;
+            var hwnd=new WindowInteropHelper(w).Handle;
+            var start=WindowBounds(w);
+            var photo=panel.Preview.Bounds;
+            var focus=System.Windows.Input.Keyboard.FocusedElement;
+            bool pinned=w.Topmost;
+
+            // Initial/programmatic moves and a border resize must not drag the crop.
+            Equal(true,SetWindowPos(hwnd,IntPtr.Zero,start.X+12,start.Y+6,0,0,0x0015));
+            Equal(photo,panel.Preview.Bounds);
+            Equal(true,SetWindowPos(hwnd,IntPtr.Zero,start.X,start.Y,0,0,0x0015));
+            if (panel is AnswerWindow)
+            {
+                SendMessage(hwnd,0x0231,IntPtr.Zero,IntPtr.Zero); // WM_ENTERSIZEMOVE
+                PanelStep(hwnd,new Rectangle(start.X-15,start.Y,start.Width+15,start.Height+12),true);
+                Equal(photo,panel.Preview.Bounds);
+                SendMessage(hwnd,0x0232,IntPtr.Zero,IntPtr.Zero); // WM_EXITSIZEMOVE
+                Equal(true,SetWindowPos(hwnd,IntPtr.Zero,start.X,start.Y,start.Width,start.Height,0x0014));
+            }
+
+            SendMessage(hwnd,0x0231,IntPtr.Zero,IntPtr.Zero);
+            try
+            {
+                foreach (var delta in new[]{new Point(18,12),new Point(28,24),new Point(-9,6)})
+                {
+                    PanelStep(hwnd,Translate(start,delta.X,delta.Y));
+                    Equal(Translate(start,delta.X,delta.Y),WindowBounds(w));
+                    Equal(Translate(photo,delta.X,delta.Y),panel.Preview.Bounds);
+                }
+                // Put the panel at the left edge, then reverse the same drag. A temporary
+                // avoidance placement must not become the new offset for the rest of the drag.
+                var edge=new Rectangle(work.Left+3,start.Y,start.Width,start.Height);
+                PanelStep(hwnd,edge);
+                Equal(false,edge.IntersectsWith(panel.Preview.Bounds));
+                Equal(photo.Size,panel.Preview.Size);
+                Equal(true,Screen.FromRectangle(panel.Preview.Bounds).WorkingArea.IntersectsWith(panel.Preview.Bounds));
+                PanelStep(hwnd,start);
+                Equal(photo,panel.Preview.Bounds);
+            }
+            finally { SendMessage(hwnd,0x0232,IntPtr.Zero,IntPtr.Zero); }
+            Equal(start,WindowBounds(w));
+            Equal(focus,System.Windows.Input.Keyboard.FocusedElement);
+            Equal(pinned,panel.Preview.TopMost);
+            Equal(pinned,w.Topmost);
+            Console.WriteLine("Bidirectional drag: {0} offset, edge, resize and focus verified.",panel.GetType().Name);
+        }
+
+        // Additional native check when two work areas are available. No display settings are changed.
+        static void CheckAcrossDisplays(PanelWindow panel, Rectangle home)
+        {
+            var w=panel.View;
+            var start=WindowBounds(w);
+            var photo=panel.Preview.Bounds;
+            var hwnd=new WindowInteropHelper(w).Handle;
+            foreach (var screen in Screen.AllScreens)
+            {
+                var work=screen.WorkingArea;
+                if (work==home || work.Width<start.Width+photo.Width+160 || work.Height<start.Height+120) continue;
+                SendMessage(hwnd,0x0231,IntPtr.Zero,IntPtr.Zero);
+                try
+                {
+                    if (work.Left==home.Right && Math.Min(work.Bottom,home.Bottom)-Math.Max(work.Top,home.Top)>250)
+                    {
+                        // The image is still completely readable across the join, even when
+                        // the native window has already switched to the second monitor's DPI.
+                        var seam=new Rectangle(work.Left+photo.Width/2,Math.Max(work.Top,home.Top)+90,start.Width,start.Height);
+                        PanelStep(hwnd,seam);
+                        w.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+                        var placed=WindowBounds(w);
+                        var expected=Translate(photo,placed.Left-start.Left,placed.Top-start.Top);
+                        if (home.IntersectsWith(expected) && work.IntersectsWith(expected))
+                            Equal(expected,panel.Preview.Bounds);
+                    }
+                    var destination=new Rectangle(work.Left+photo.Width+80,work.Top+60,start.Width,start.Height);
+                    PanelStep(hwnd,destination);
+                    w.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+                    var there=WindowBounds(w);
+                    Equal(true,work.IntersectsWith(there));
+                    Equal(true,work.Contains(panel.Preview.Bounds));
+                    Equal(false,there.IntersectsWith(panel.Preview.Bounds));
+                    Equal(photo.Size,panel.Preview.Size);
+                    var preview=panel.Preview.Bounds;
+                    PanelStep(hwnd,Translate(there,12,9));
+                    Equal(Translate(preview,12,9),panel.Preview.Bounds);
+                    Console.WriteLine("Cross-display: {0}, {1} -> {2}, crop {3}.",panel.GetType().Name,start.Size,there.Size,photo.Size);
+                    PanelStep(hwnd,start);
+                    w.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+                    Equal(photo,panel.Preview.Bounds);
+                }
+                finally { SendMessage(hwnd,0x0232,IntPtr.Zero,IntPtr.Zero); }
+                break;
+            }
+        }
+
         static void linkedPanel()
         {
             var work = Screen.PrimaryScreen.WorkingArea;
@@ -14,6 +131,8 @@ namespace HuaZhi
             using (var chat = new Chat(http))
             using (var cut = new Bitmap(60, 40))
             {
+                using (var ink=Graphics.FromImage(cut)) ink.Clear(Color.Teal);
+                string original=RegionMath.Encode(cut);
                 var answer = new AnswerWindow(Config(), chat, () => {});
                 var prompt = new QuestionWindow(cut, (image, text, retained, web) => {
                     answer.ShowNear(retained.Bounds, retained);
@@ -31,6 +150,10 @@ namespace HuaZhi
                         }
                         var input = Field<System.Windows.Controls.TextBox>(panel.View,panel == prompt ? "Input" : "Question");
                         PumpUntil(()=>input.IsKeyboardFocused);
+                        CheckPanelDrag(panel,work);
+                        CheckAcrossDisplays(panel,work);
+                        Equal(panel == prompt ? 0 : 1,http.Calls);
+                        if (panel==answer) Equal(true,http.Request.Contains(original));
                         var before = WindowBounds(panel.View);
                         double minWidth=panel.View.MinWidth, minHeight=panel.View.MinHeight;
                         var narrow = new Rectangle(work.Left,work.Top,before.Width-25,work.Height);
@@ -102,6 +225,47 @@ namespace HuaZhi
                     prompt.View.Close();
                 }
             }
+        }
+
+        static void TestReverseDragKeepsPhotoSizeAndVisibleEdges()
+        {
+            var work=new Rectangle(-1600,0,1600,900);
+            var screens=new[]{work};
+            var panel=new Rectangle(-700,120,560,360);
+            var image=new Rectangle(-1000,120,286,140);
+            Equal(new Rectangle(-1040,190,286,140),RegionMath.FollowImage(panel,Translate(panel,-40,70),image,work,screens));
+            // Pin just the overflowing axis when no overlap is necessary.
+            Equal(new Rectangle(-1000,0,286,140),RegionMath.FollowImage(panel,Translate(panel,0,-125),image,work,screens));
+            foreach (var size in new[]{new Size(1800,120),new Size(240,1100),new Size(2000,1200)})
+            {
+                var huge=new Rectangle(-4200,-2600,size.Width,size.Height);
+                var target=RegionMath.FollowImage(panel,Translate(panel,14,8),huge,work,screens);
+                Equal(size,target.Size);
+                var visible=Rectangle.Intersect(work,target);
+                Equal(true,visible.Width>=32 && visible.Height>=32);
+                if (size.Width<=work.Width) Equal(size.Width,visible.Width);
+                if (size.Height<=work.Height) Equal(size.Height,visible.Height);
+            }
+            var wide=new Rectangle(-1600,120,1900,160);
+            var scrolled=RegionMath.FollowImage(panel,panel,wide,work,screens);
+            Equal(wide.Size,scrolled.Size);
+            Equal(false,scrolled.IntersectsWith(panel));
+        }
+
+        static void TestReverseDragKeepsVisibleSeamButAvoidsGapBetweenDisplays()
+        {
+            var left=new Rectangle(-1600,-100,1600,900);
+            var right=new Rectangle(0,0,1920,1000);
+            var parent=new Rectangle(-600,180,460,360);
+            var image=new Rectangle(-850,180,236,130);
+            var next=new Rectangle(120,100,460,360);
+            var screens=new[]{left,right};
+            Equal(new Rectangle(-130,100,236,130),RegionMath.FollowImage(parent,next,image,right,screens));
+            screens[0]=new Rectangle(-1600,200,1600,900);
+            var inGap=RegionMath.FollowImage(parent,next,image,right,screens);
+            Equal(true,right.Contains(inGap));
+            Equal(false,next.IntersectsWith(inGap));
+            Equal(image.Size,inGap.Size);
         }
 
         static void TestKeptSelectionOwnsOnlyItsCroppedDisplayCopy()

@@ -74,6 +74,37 @@ namespace HuaZhi
             return Place(next, panel.Size, work);
         }
 
+        public static Rectangle FollowImage(Rectangle previous, Rectangle next, Rectangle image,
+                                            Rectangle work, Rectangle[] displays)
+        {
+            image.Offset(next.X-previous.X,next.Y-previous.Y);
+            if (!image.IntersectsWith(next))
+            {
+                if (work.Contains(image)) return image;
+                // Monitor work areas don't overlap. At the seam the image can be fully visible
+                // although neither monitor contains it on its own. Don't flip it to the far side.
+                long visible = 0;
+                foreach (var area in displays) visible += OverlapArea(image.X,image.Y,image.Width,image.Height,area);
+                if (visible==(long)image.Width*image.Height) return image;
+            }
+            // Keep the original physical size, even with a crop larger than the destination.
+            // Try sliding it along one edge before switching to a different side of the panel.
+            image.X = KeepImageAxis(image.X,image.Width,work.Left,work.Right);
+            image.Y = KeepImageAxis(image.Y,image.Height,work.Top,work.Bottom);
+            if (!image.IntersectsWith(next)) return image;
+            var placement = Place(next,image.Size,work);
+            if (image.Width <= work.Width) image.X = placement.X;
+            if (image.Height <= work.Height) image.Y = placement.Y;
+            return image;
+        }
+
+        static int KeepImageAxis(int position, int length, int first, int last)
+        {
+            if (length <= last-first) return Clamp(position,first,last-length);
+            int grip = Math.Min(32,last-first);
+            return Clamp(position,first+grip-length,last-grip);
+        }
+
         public static Rectangle Place(Rectangle area, Size desired, Rectangle work)
         {
             int w = Math.Min(desired.Width, work.Width), h = Math.Min(desired.Height, work.Height);

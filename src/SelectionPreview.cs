@@ -4,6 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Windows.Interop;
 
 namespace HuaZhi
 {
@@ -20,7 +21,11 @@ namespace HuaZhi
         const uint NoSize = 0x0001, MoveOnly = KeepOrder | NoSize;
         Rectangle lastWork;
         Point grab;
-        bool dragging;
+        bool dragging, positioning;
+        HwndSource panelSource;
+        Rectangle panelOrigin, imageOrigin, lastPanel;
+        Rectangle[] dragDisplays;
+        bool sizing, moving;
 
         [StructLayout(LayoutKind.Sequential)]
         struct NativeRect { public int Left, Top, Right, Bottom; }
@@ -111,9 +116,70 @@ namespace HuaZhi
 
         public void Attach(IntPtr panel, FitCompanion fit = null)
         {
+            if (panelSource!=null && !panelSource.IsDisposed) panelSource.RemoveHook(PanelMessage);
+            panelOrigin = Rectangle.Empty;
+            dragDisplays = null;
+            moving = sizing = false;
             companion = panel;
             fitPanel = fit;
             lastWork = panel == IntPtr.Zero ? Rectangle.Empty : Screen.FromHandle(panel).WorkingArea;
+            panelSource = panel == IntPtr.Zero ? null : HwndSource.FromHwnd(panel);
+            if (panelSource!=null) panelSource.AddHook(PanelMessage);
+        }
+
+        Rectangle PanelBounds()
+        {
+            NativeRect r;
+            return companion!=IntPtr.Zero && GetWindowRect(companion,out r) ?
+                Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom) : Rectangle.Empty;
+        }
+
+        // DragMove runs a native move/size loop. Follow the actual physical position, never the
+        // WPF logical coordinates, and keep the two starting rectangles for the entire gesture.
+        IntPtr PanelMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (hwnd!=companion || IsDisposed) return IntPtr.Zero;
+            switch (msg)
+            {
+                case 0x0112: // WM_SYSCOMMAND
+                    long command = wParam.ToInt64() & 0xfff0;
+                    sizing = command==0xf000; // SC_SIZE, even at a minimum-size limit
+                    moving = command==0xf010; // SC_MOVE
+                    break;
+                case 0x0231: // WM_ENTERSIZEMOVE
+                    panelOrigin = lastPanel = PanelBounds();
+                    imageOrigin = Bounds;
+                    dragDisplays = Array.ConvertAll(Screen.AllScreens,screen=>screen.WorkingArea);
+                    break;
+                case 0x0214: sizing=true; moving=false; break; // WM_SIZING
+                case 0x0216: sizing=false; moving=true; break; // WM_MOVING
+                case 0x0047: // WM_WINDOWPOSCHANGED; also emitted for programmatic moves
+                    if (!panelOrigin.IsEmpty && !sizing && !positioning) FollowPanel();
+                    break;
+                case 0x001f: // WM_CANCELMODE
+                case 0x0232: // WM_EXITSIZEMOVE
+                    panelOrigin = Rectangle.Empty;
+                    dragDisplays = null;
+                    moving = sizing = false;
+                    break;
+            }
+            return IntPtr.Zero;
+        }
+
+        void FollowPanel()
+        {
+            var next = PanelBounds();
+            if (next.IsEmpty || next==lastPanel || (!moving && next.Size!=lastPanel.Size)) return;
+            var work = Screen.FromRectangle(next).WorkingArea;
+            var target = RegionMath.FollowImage(panelOrigin,next,imageOrigin,work,dragDisplays);
+            positioning = true;
+            try
+            {
+                if (target.Location!=Location && !SetWindowPos(Handle,IntPtr.Zero,target.X,target.Y,0,0,MoveOnly)) return;
+                lastPanel = next;
+                lastWork = work;
+            }
+            finally { positioning=false; }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -141,9 +207,8 @@ namespace HuaZhi
 
         internal void MoveTogether(Rectangle next, Rectangle work, Func<Rectangle,Rectangle,uint,bool> position = null)
         {
-            NativeRect rect;
-            if (companion == IntPtr.Zero || !GetWindowRect(companion, out rect)) return;
-            var panel = Rectangle.FromLTRB(rect.Left,rect.Top,rect.Right,rect.Bottom);
+            var panel = PanelBounds();
+            if (panel.IsEmpty || positioning) return;
             Size actual = panel.Size;
             Action<bool> finish = null;
             if (fitPanel != null && lastWork != work)
@@ -157,12 +222,17 @@ namespace HuaZhi
             // Submit both moves in a single update. Leave keyboard focus and Z order intact.
             uint panelFlags = linked.Size == actual ? MoveOnly : KeepOrder;
             bool moved = false;
+            positioning = true;
             try
             {
                 moved = position == null ? ApplyMove(next,linked,panelFlags) : position(next,linked,panelFlags);
                 if (moved) lastWork = work;
             }
-            finally { if (finish != null) finish(moved); }
+            finally
+            {
+                positioning = false;
+                if (finish != null) finish(moved);
+            }
         }
 
         bool ApplyMove(Rectangle next, Rectangle linked, uint panelFlags)
@@ -201,8 +271,7 @@ namespace HuaZhi
         {
             if (disposing && !IsDisposed)
             {
-                companion = IntPtr.Zero;
-                fitPanel = null;
+                Attach(IntPtr.Zero);
                 if (display != null) display.Dispose();
             }
             base.Dispose(disposing);
