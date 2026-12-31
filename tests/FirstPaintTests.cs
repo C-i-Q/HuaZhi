@@ -34,16 +34,20 @@ namespace HuaZhi
                 LoadHidden(form);
                 // A canary changed after Load must not turn up in the already prepared frame.
                 page.SetPixel(1360, 760, Color.Magenta);
+                page.SetPixel(1314, 720, Color.Coral);
                 form.DrawToBitmap(output, form.ClientRectangle);
                 var top = output.GetPixel(4, 4);
                 Equal(true, top.R > 195 && top.R < 235);
                 Equal(top.ToArgb(), output.GetPixel(1360, 760).ToArgb());
+                Equal(top.ToArgb(), output.GetPixel(1314, 720).ToArgb());
                 Equal(Color.White.ToArgb(), page.GetPixel(4,4).ToArgb());
                 // Subsequent paints must not keep presenting the initial buffer over the selection.
                 var chosen = new Rectangle(bounds.Left + 1080, bounds.Top + 550, 285, 217);
                 typeof(Selection).GetField("box", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(form,chosen);
                 form.DrawToBitmap(output, form.ClientRectangle);
-                Equal(Color.Magenta.ToArgb(), output.GetPixel(1360,760).ToArgb());
+                // The extreme corner intersects the antialiased outline at 150% scaling.
+                // Check an untouched interior pixel in the same bottom-right tile instead.
+                Equal(Color.Coral.ToArgb(), output.GetPixel(1314,720).ToArgb());
             }
         }
 
