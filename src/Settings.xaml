@@ -123,6 +123,7 @@
                         <TextBlock Text="API 密钥" FontWeight="Medium" Margin="0,12,0,6"/>
                         <Grid>
                             <PasswordBox x:Name="Password" AutomationProperties.Name="API 密钥" Height="37" MaxLength="8192"/>
+                            <TextBlock x:Name="KeyMask" Text="●●●●●●●●" Margin="12,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
                             <TextBlock x:Name="KeyHint" Style="{StaticResource Placeholder}"/>
                         </Grid>
                         <TextBlock Text="模型 ID" FontWeight="Medium" Margin="0,12,0,6"/>

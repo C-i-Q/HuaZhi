@@ -181,6 +181,8 @@ namespace HuaZhi
         readonly CheckBox think, smartSearch;
         readonly Settings original;
         readonly Action<Settings> apply;
+        bool keyEdited;
+        string queriedKeyAddress;
 
         public SettingsWindow(Settings options, Action<Settings> save, SettingsClient client = null, Action exitForUpdate = null) : base("Settings")
         {
@@ -191,12 +193,22 @@ namespace HuaZhi
             think = Get<CheckBox>("Think");
             smartSearch = Get<CheckBox>("SmartSearch");
             password = Get<PasswordBox>("Password");
+            // Populate the stored base URL before wiring up endpoint detection.
+            address.Text = options.Address;
+            model.Text = options.Model;
             think.IsChecked = options.Thinking;
             smartSearch.IsChecked = options.SmartSearch;
             if (options.Configured) ButtonNamed("Save").Content = "保存设置";
             SetupActions(client,exitForUpdate);
             model.TextChanged += delegate { Error(""); Refresh(); };
-            password.PasswordChanged += delegate { InvalidateModels(); Refresh(); };
+            password.PasswordChanged += delegate { EditKey(); };
+            password.PreviewKeyDown += (s,e) => {
+                if ((e.Key == Key.Back || e.Key == Key.Delete) && ShowSavedKey)
+                {
+                    e.Handled = true;
+                    EditKey();
+                }
+            };
             think.Checked += delegate { Refresh(); };
             think.Unchecked += delegate { Refresh(); };
             smartSearch.Checked += delegate { Refresh(); };
@@ -230,13 +242,43 @@ namespace HuaZhi
             get { return original.Configured && serviceAddress == original.Address; }
         }
 
+        // Saved credentials stay out of the editable control, including environment bindings.
+        bool ShowSavedKey
+        {
+            get { return !keyEdited && SameService && original.ResolveKey().Length > 0; }
+        }
+
+        void EditKey()
+        {
+            keyEdited = true;
+            queriedKeyAddress = null;
+            InvalidateModels();
+            Refresh();
+        }
+
+        string KeyInput()
+        {
+            if (queriedKeyAddress != null && queriedKeyAddress != serviceAddress)
+            {
+                password.Focus();
+                password.SelectAll();
+                throw new ArgumentException("此密钥已用于其他地址，请填写当前服务的 API 密钥。");
+            }
+            string input = password.Password;
+            if (keyEdited && string.IsNullOrWhiteSpace(input))
+                throw new ArgumentException("请填写此接口的 API 密钥。");
+            return input;
+        }
+
         void Refresh()
         {
-            bool retain = SameService;
-            Hint("AddressHint", address.Text.Length == 0, original.Configured ? "已配置，留空沿用" : "https://api.example.com/v1");
-            Hint("ModelHint", model.Text.Length == 0, retain ? "已配置，留空沿用" : "输入或选择支持图片的模型 ID");
+            Hint("AddressHint", address.Text.Length == 0, "https://api.example.com/v1");
+            Hint("ModelHint", model.Text.Length == 0, "输入或选择支持图片的模型 ID");
+            bool masked = ShowSavedKey;
+            Get<TextBlock>("KeyMask").Visibility = masked ? Visibility.Visible : Visibility.Collapsed;
+            System.Windows.Automation.AutomationProperties.SetHelpText(password,masked ? "已保存密钥，输入即可替换。" : "");
             using (var value = password.SecurePassword)
-                Hint("KeyHint", value.Length == 0, retain && original.ResolveKey().Length > 0 ? "已配置，留空沿用" : "输入你的 API 密钥");
+                Hint("KeyHint", !masked && value.Length == 0, "输入你的 API 密钥");
             Get<TextBlock>("ModeHint").Text = smartSearch.IsChecked == true ?
                 (think.IsChecked == true ? "高强度 · 智能联网" : "智能联网") : (think.IsChecked == true ? "高强度" : "默认");
         }
@@ -260,8 +302,7 @@ namespace HuaZhi
             Settings edited;
             try
             {
-                string id = SameService && string.IsNullOrWhiteSpace(model.Text) ? original.Model : model.Text;
-                edited = original.Edit(serviceAddress, id, shortcut, think.IsChecked == true, password.Password,
+                edited = original.Edit(serviceAddress, model.Text, shortcut, think.IsChecked == true, KeyInput(),
                     smartSearch.IsChecked == true, (ApiFormat)Get<ComboBox>("Format").SelectedIndex);
             }
             catch (ArgumentException e) { Error(e.Message); return; }

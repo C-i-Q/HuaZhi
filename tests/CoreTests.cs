@@ -57,14 +57,23 @@ namespace HuaZhi
                 Equal(true,loaded.Thinking);
                 Equal("personal-model",loaded.Model);
                 Equal("Ctrl + Alt + Q",loaded.Hotkey);
-                var edited = loaded.Edit(Service,loaded.Model,"Ctrl + J",true,"");
+                Settings edited=null;
+                var window=new SettingsWindow(loaded,s=>edited=s).View;
+                RecordKeys(window,System.Windows.Input.Key.LeftCtrl,System.Windows.Input.Key.J);
+                Click(window,"Save");
+                Equal("Ctrl + J",edited.Hotkey);
                 edited.Save(path);
                 Equal(Fake,Settings.Load(path).ResolveKey());
+                Environment.SetEnvironmentVariable(variable,"rotated");
+                Equal("rotated",Settings.Load(path).ResolveKey());
                 Throws<ArgumentException>(() => edited.Edit("https://other.invalid/v1", "demo", "Ctrl+J",false,""));
                 var replaced = edited.Edit(Service,"demo","Ctrl+J",false,"new-key");
                 Equal("new-key",replaced.ResolveKey());
                 Environment.SetEnvironmentVariable(variable,null);
                 Equal("",edited.ResolveKey());
+                var missing=new SettingsWindow(edited,s=>{}).View;
+                Equal(System.Windows.Visibility.Visible,Field<System.Windows.Controls.TextBlock>(missing,"KeyHint").Visibility);
+                missing.Close();
             }
             finally
             {

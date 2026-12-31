@@ -34,7 +34,7 @@ namespace HuaZhi
                 detectedFormat==format ? "已识别 " + suffix + "，不会重复添加。" :
                 detectedFormat.HasValue ? "将按所选格式改用 " + suffix + "。" :
                 "发送时会附加 " + suffix + "，不会自动添加 /v1。";
-            Hint("AddressGuide",!empty || address.IsKeyboardFocused,text);
+            Hint("AddressGuide",address.IsKeyboardFocused || (!empty && address.Text != original.Address),text);
             address.ToolTip=text;
             System.Windows.Automation.AutomationProperties.SetHelpText(address,text);
         }
@@ -58,9 +58,7 @@ namespace HuaZhi
             address.TextChanged += delegate {
                 string previous = serviceAddress;
                 var previousFormat = detectedFormat;
-                detectedFormat = null;
-                serviceAddress = string.IsNullOrWhiteSpace(address.Text) ? original.Address :
-                    Settings.ReadAddressInput(address.Text,out detectedFormat);
+                serviceAddress = original.ReadAddressInput(address.Text,out detectedFormat);
                 // Formatting changes such as a trailing slash do not replace a manual choice or a draft.
                 if (serviceAddress.Length > 0 && serviceAddress == previous && previousFormat == detectedFormat)
                 {
@@ -72,9 +70,13 @@ namespace HuaZhi
                 detecting = true;
                 try { format.SelectedIndex = (int)(detectedFormat ?? manualFormat); }
                 finally { detecting = false; }
-                password.Clear();
-                model.Clear();
-                if (!SameService) think.IsChecked = false;
+                if (serviceAddress != previous)
+                {
+                    // Only the prefilled model belongs to the old service. Keep manual edits.
+                    if (previous == original.Address && model.Text == original.Model) model.Clear();
+                    if (SameService && model.Text.Length == 0) model.Text = original.Model;
+                    if (!SameService) think.IsChecked = false;
+                }
                 AddressGuide();
                 Refresh();
             };
@@ -200,8 +202,10 @@ namespace HuaZhi
             if (lookup.Busy) { if (fetching) InvalidateModels(); return; }
             var service = serviceAddress;
             string key;
-            try { key = original.ListingKey(service,password.Password); }
+            try { key = original.ListingKey(service,KeyInput()); }
             catch (ArgumentException e) { Error(e.Message); return; }
+            // An unsubmitted draft can be entered first. Once sent, it belongs to that service.
+            if (keyEdited) queriedKeyAddress = service;
             if (RequestingModels != null) RequestingModels();
             Error("");
             RunLookup(true,ct => client.ModelsAsync(service,key,ct),(ids,error) => {
@@ -298,10 +302,9 @@ namespace HuaZhi
 
         bool Unsaved()
         {
-            using (var value = password.SecurePassword)
-                return address.Text.Length > 0 || model.Text.Length > 0 || value.Length > 0 ||
-                    shortcut != original.Hotkey || think.IsChecked != original.Thinking ||
-                    smartSearch.IsChecked != original.SmartSearch || Get<ComboBox>("Format").SelectedIndex != (int)original.Format;
+            return address.Text != original.Address || model.Text != original.Model || keyEdited ||
+                shortcut != original.Hotkey || think.IsChecked != original.Thinking ||
+                smartSearch.IsChecked != original.SmartSearch || Get<ComboBox>("Format").SelectedIndex != (int)original.Format;
         }
 
         void DownloadUpdate(Action exitForUpdate)

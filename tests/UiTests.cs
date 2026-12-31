@@ -230,17 +230,25 @@ namespace HuaZhi
             }
         }
 
-        static void TestSettingsNeverShowsOrReusesSecret()
+        static void TestSavedKeyMaskOnlyAppliesToOriginalService()
         {
             bool saved = false;
             Window w = new SettingsWindow(Config(), s => saved = true).View;
             Equal("", Field<PasswordBox>(w, "Password").Password);
-            Field<PasswordBox>(w, "Password").Password = "old-input";
+            var mask = Field<TextBlock>(w,"KeyMask");
+            Equal(true,mask != null && mask.Visibility == Visibility.Visible && mask.Text.Length > 0 && mask.Text.Trim('●') == "");
             Field<TextBox>(w, "Address").Text = "https://elsewhere.invalid/v1";
+            Equal(Visibility.Collapsed,mask.Visibility);
+            Equal(Visibility.Visible,Field<TextBlock>(w,"KeyHint").Visibility);
             Equal("", Field<PasswordBox>(w, "Password").Password);
+            Field<TextBox>(w,"Model").Text="new-model";
             Field<Button>(w, "Save").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Equal(false, saved);
             Equal(true, Field<TextBlock>(w, "Error").Text.Length > 0);
+            Field<TextBox>(w,"Address").Text=Service;
+            Equal(Visibility.Visible,mask.Visibility);
+            Field<PasswordBox>(w,"Password").Password="replacement";
+            Equal(Visibility.Collapsed,mask.Visibility);
             w.Close();
         }
 
@@ -264,14 +272,16 @@ namespace HuaZhi
             Equal(Fake,saved.ResolveKey());
         }
 
-        static void TestPersonalProfileStaysLocalWithoutEchoingDetails()
+        static void TestSavedSettingsShowEditableAddressAndModelWithoutExposingKey()
         {
             Settings saved = null;
             var initial = Config().Edit(Service,"private-model","Ctrl+Alt+Q",true,"");
             var w = new SettingsWindow(initial, value => saved = value).View;
-            Equal("",Field<TextBox>(w,"Address").Text);
-            Equal("",Field<TextBox>(w,"Model").Text);
+            Equal(Service,Field<TextBox>(w,"Address").Text);
+            Equal("private-model",Field<TextBox>(w,"Model").Text);
             Equal("",Field<PasswordBox>(w,"Password").Password);
+            foreach (string id in new[] { "AddressHint", "ModelHint", "KeyHint" })
+                Equal(Visibility.Collapsed,Field<TextBlock>(w,id).Visibility);
             Equal(true, Field<CheckBox>(w,"Think").IsChecked == true);
             Field<Button>(w,"Save").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Equal(initial.Address,saved.Address);
@@ -486,7 +496,7 @@ namespace HuaZhi
             var initial = new SettingsWindow(new Settings(), s => {});
             initial.ShowUpdate(new UpdatePackage(ReleaseInfo.Current),"");
             Window settings = initial.View;
-            var setup = SaveView(settings, dir, "settings", (int)settings.Width, double.PositiveInfinity);
+            SaveView(settings, dir, "settings", (int)settings.Width, double.PositiveInfinity);
             StartRecording(settings);
             ShortcutKey(settings,System.Windows.Input.Key.LeftCtrl);
             SaveView(settings,dir,"recording",464,double.PositiveInfinity);
@@ -504,6 +514,11 @@ namespace HuaZhi
             SaveView(settings,dir,"api-address",464,double.PositiveInfinity);
             SaveView(settings,dir,"api-address-small",320,430);
             settings.Close();
+            var configured = new SettingsWindow(Config("https://api.example.com/v1"), s => {});
+            configured.ShowUpdate(new UpdatePackage(ReleaseInfo.Current), "");
+            var setup = SaveView(configured.View, dir, "settings-configured", (int)configured.View.Width, double.PositiveInfinity);
+            SaveView(configured.View, dir, "settings-configured-small", 320, double.PositiveInfinity);
+            configured.View.Close();
             var notes = new WhatsNewWindow().View;
             SaveView(notes,dir,"whats-new",(int)notes.Width,double.PositiveInfinity);
             SaveView(notes,dir,"whats-new-compact",320,340);

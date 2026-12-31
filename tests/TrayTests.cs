@@ -193,7 +193,7 @@ namespace HuaZhi
                 TrayMouse(icon,0x201,0x202,0x203,0x202);
                 Equal(0,selections);
                 Equal("draft",model.Text);
-                model.Clear();
+                model.Text="demo-vision";
                 TrayMouse(icon,0x201,0x202,0x203,0x202);
                 Equal(1,selections);
                 Equal(null,field.GetValue(app));

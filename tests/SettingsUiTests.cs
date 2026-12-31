@@ -59,10 +59,154 @@ namespace HuaZhi
             var http = new EndpointStub { Reply = n => StreamResult(ResponseDelta("ok")+ResponseEnd) };
             using (var chat = new Chat(http)) Equal("ok",Send(chat,saved,new Conversation(SampleUri),"q",s=>{}));
             Equal(Service+"/responses",http.Address);
-            var reopened = new SettingsWindow(saved,s=>{}).View;
-            Equal(1,Field<ComboBox>(reopened,"Format").SelectedIndex);
-            Equal("",Field<TextBox>(reopened,"Model").Text);
-            reopened.Close();
+            string dir = Path.Combine(Path.GetTempPath(),"HuaZhi-"+Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir,"settings.dat");
+            try
+            {
+                saved.Save(path);
+                var reopened = new SettingsWindow(Settings.Load(path),s=>{});
+                try
+                {
+                    Equal(1,Field<ComboBox>(reopened.View,"Format").SelectedIndex);
+                    Equal(Service,Field<TextBox>(reopened.View,"Address").Text);
+                    Equal("demo-vision-mini",Field<TextBox>(reopened.View,"Model").Text);
+                    Equal(true,reopened.CloseForSelection());
+                }
+                finally { reopened.View.Close(); }
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
+        }
+
+        static void TestKeyBeforeAddressSurvivesEditingAndModelLookup()
+        {
+            const string next="https://next.invalid:8443/gateway/v1";
+            foreach (var initial in new[] { new Settings(), Config() })
+            {
+                Settings saved=null;
+                var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+                var w=new SettingsWindow(initial,s=>saved=s,new SettingsClient(stub)).View;
+                try
+                {
+                    var password=Field<PasswordBox>(w,"Password");
+                    var address=Field<TextBox>(w,"Address");
+                    password.Password="replacement";
+                    address.Clear();
+                    foreach (char c in next) address.AppendText(c.ToString());
+                    Equal("replacement",password.Password);
+                    address.Text=next+"/responses/";
+                    Equal("replacement",password.Password);
+                    Equal(0,stub.Calls);
+                    Click(w,"FetchModels");
+                    PumpUntil(()=>Field<Grid>(w,"Picker").Visibility==Visibility.Visible);
+                    Equal(1,stub.Calls);
+                    Equal(next+"/models",stub.Destination.AbsoluteUri);
+                    Equal("Bearer replacement",stub.Auth.ToString());
+                    Click(w,"Pick");
+                    Click(w,"Save");
+                    Equal(next+"/responses",saved.Endpoint.AbsoluteUri);
+                    Equal("replacement",saved.ResolveKey());
+                    Equal("",password.Password);
+                }
+                finally { w.Close(); }
+            }
+        }
+
+        static void TestClearedConnectionFieldsDoNotReuseSavedValues()
+        {
+            foreach (string name in new[] { "Address", "Model", "Password" })
+            {
+                Settings saved=null;
+                var stub=new CatalogStub();
+                var panel=new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub));
+                var w=panel.View;
+                try
+                {
+                    if (name=="Password")
+                    {
+                        var key=Field<PasswordBox>(w,name);
+                        key.Password="replacement";
+                        key.Clear();
+                    }
+                    else Field<TextBox>(w,name).Clear();
+                    if (name!="Model")
+                    {
+                        Click(w,"FetchModels");
+                        Equal(Visibility.Visible,Field<TextBlock>(w,"Error").Visibility);
+                        Equal(0,stub.Calls);
+                    }
+                    Click(w,"Save");
+                    Equal(null,saved);
+                    Equal(Visibility.Visible,Field<TextBlock>(w,"Error").Visibility);
+                    Equal(false,panel.CloseForSelection());
+                }
+                finally { w.Close(); }
+            }
+        }
+
+        static void TestReplacementFieldsSurvivePastingFullEndpoint()
+        {
+            Settings saved=null;
+            var w=new SettingsWindow(Config(),s=>saved=s).View;
+            try
+            {
+                Field<PasswordBox>(w,"Password").Password="replacement";
+                Field<TextBox>(w,"Model").Text="next-vision";
+                Field<TextBox>(w,"Address").Text="https://next.invalid/v1/chat/completions";
+                Click(w,"Save");
+                Equal(true,saved!=null);
+                Equal("https://next.invalid/v1",saved.Address);
+                Equal("next-vision",saved.Model);
+                Equal("replacement",saved.ResolveKey());
+            }
+            finally { w.Close(); }
+        }
+
+        static void TestKeyUsedForModelLookupCannotMoveToAnotherService()
+        {
+            foreach (string outcome in new[] { "success", "error", "cancel" })
+            {
+                var pending=new PendingRead();
+                var stub=new CatalogStub { Reply=()=>outcome=="cancel" ?
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content=new StreamContent(pending) } :
+                    JsonResult(ModelData,outcome=="success" ? HttpStatusCode.OK : HttpStatusCode.Unauthorized) };
+                int requests=0;
+                Settings saved=null;
+                var editor=new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub));
+                editor.RequestingModels+=()=>requests++;
+                var w=editor.View;
+                try
+                {
+                    var password=Field<PasswordBox>(w,"Password");
+                    var address=Field<TextBox>(w,"Address");
+                    password.Password="for-first-service";
+                    Click(w,"FetchModels");
+                    if (outcome=="cancel")
+                    {
+                        PumpUntil(()=>pending.Started.IsSet);
+                        Click(w,"FetchModels");
+                        PumpUntil(()=>pending.Released);
+                    }
+                    else if (outcome=="success")
+                    {
+                        PumpUntil(()=>Field<Grid>(w,"Picker").Visibility==Visibility.Visible);
+                        Click(w,"Back");
+                    }
+                    else PumpUntil(()=>Field<TextBlock>(w,"Error").Visibility==Visibility.Visible);
+                    address.Text=Service+"/responses/";
+                    Equal("for-first-service",password.Password);
+                    address.Text="https://second.invalid/v1/responses";
+                    Click(w,"FetchModels");
+                    Equal(1,requests);
+                    Equal(1,stub.Calls);
+                    Field<TextBox>(w,"Model").Text="second-model";
+                    Click(w,"Save");
+                    Equal(null,saved);
+                    password.Password="for-second-service";
+                    Click(w,"Save");
+                    Equal("for-second-service",saved.ResolveKey());
+                }
+                finally { w.Close(); }
+            }
         }
 
         static void TestFullEndpointSelectsFormatAndUsesOneSuffixForModelsAndChat()
@@ -151,7 +295,7 @@ namespace HuaZhi
             finally { w.Close(); }
         }
 
-        static void TestBaseUrlGuideKeepsCustomPathsAndSavedProfilesPrivate()
+        static void TestBaseUrlGuideKeepsCustomPathsOutOfHelpText()
         {
             const string special="https://responses/team/responses/private";
             Settings saved=null;
@@ -161,21 +305,38 @@ namespace HuaZhi
             {
                 var guide=Field<TextBlock>(w,"AddressGuide");
                 Equal(true,guide!=null && !guide.Text.Contains("private"));
-                Equal("",Field<TextBox>(w,"Address").Text);
+                Equal(special,Field<TextBox>(w,"Address").Text);
+                Equal(Visibility.Collapsed,guide.Visibility);
                 Field<TextBox>(w,"Address").Text="https://demo.invalid/responses";
                 Equal(1,Field<ComboBox>(w,"Format").SelectedIndex);
                 Field<TextBox>(w,"Address").Clear();
                 Equal(0,Field<ComboBox>(w,"Format").SelectedIndex);
                 Field<TextBox>(w,"Address").Text=special;
+                Equal("demo-vision",Field<TextBox>(w,"Model").Text);
                 Click(w,"Save");
                 Equal(special+"/chat/completions",saved.Endpoint.AbsoluteUri);
             }
             finally { w.Close(); }
-            var existing=Config(Service+"/responses");
-            var same=new SettingsWindow(existing,s=>saved=s).View;
-            Click(same,"Save");
-            Equal(existing.Address,saved.Address);
-            Equal(existing.Format,saved.Format);
+        }
+
+        static void TestSavedBaseSuffixStaysIntactWhenFormattingChanges()
+        {
+            foreach (var suffix in new[] { "/responses", "/chat/completions" })
+            {
+                var existing=Config(Service+suffix);
+                Settings saved=null;
+                var same=new SettingsWindow(existing,s=>saved=s).View;
+                try
+                {
+                    Field<TextBox>(same,"Address").Text=existing.Address+"/";
+                    Click(same,"Save");
+                    Equal(true,saved!=null);
+                    Equal(existing.Address,saved.Address);
+                    Equal(existing.Format,saved.Format);
+                    Equal(Fake,saved.ResolveKey());
+                }
+                finally { same.Close(); }
+            }
         }
 
         static void TestFullUrlWithPrivateComponentsCannotBeSavedOrUsed()
@@ -210,7 +371,7 @@ namespace HuaZhi
             PumpUntil(()=>Field<Grid>(w,"Picker").Visibility == Visibility.Visible);
             Equal("Bearer "+Fake,stub.Auth.ToString());
             Click(w,"Back");
-            Equal("",Field<TextBox>(w,"Model").Text);
+            Equal("demo-vision",Field<TextBox>(w,"Model").Text);
             Equal("",Field<PasswordBox>(w,"Password").Password);
             Field<TextBox>(w,"Address").Text="https://new.invalid/v1";
             Click(w,"FetchModels");
@@ -351,6 +512,8 @@ namespace HuaZhi
             Equal("user-draft",Field<TextBox>(w,"Model").Text);
             Equal(Visibility.Visible,Field<TextBlock>(w,"Error").Visibility);
             Field<TextBox>(w,"Model").Clear();
+            Equal(false,panel.CloseForSelection());
+            Field<TextBox>(w,"Model").Text="demo-vision";
             Click(w,"FetchModels");
             PumpUntil(()=>Field<Grid>(w,"Picker").Visibility==Visibility.Visible);
             Equal(false,panel.CloseForSelection());
@@ -440,7 +603,7 @@ namespace HuaZhi
             Click(w,"Release");
             Equal(0,stub.Calls);
             Equal("unsaved",model.Text);
-            model.Clear();
+            model.Text="demo-vision";
             Click(w,"Release");
             PumpUntil(()=>pending.Started.IsSet);
             Equal(false,panel.CloseForSelection());

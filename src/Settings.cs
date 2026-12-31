@@ -49,11 +49,11 @@ namespace HuaZhi
         }
 
         // Only interpret an explicitly entered URL. Stored addresses are already base URLs.
-        public static string ReadAddressInput(string text, out ApiFormat? detected)
+        public string ReadAddressInput(string text, out ApiFormat? detected)
         {
             detected = null;
             string normalized = NormalizeAddress(text);
-            if (normalized.Length == 0) return "";
+            if (normalized.Length == 0 || normalized == Address) return normalized;
             string path = new Uri(normalized).AbsolutePath;
             foreach (var format in new[] { ApiFormat.ChatCompletions, ApiFormat.Responses })
             {

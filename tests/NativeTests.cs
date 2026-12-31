@@ -309,6 +309,7 @@ namespace HuaZhi
                 finally { answer.View.Close(); }
             }
             CheckSettingsActions();
+            CheckSettingsKeyEntry();
             CheckShortcutActions();
             heldFetch();
             var editor = new SettingsWindow(new Settings(), s => {});
@@ -440,11 +441,55 @@ namespace HuaZhi
                     PumpUntil(()=>!Field<System.Windows.Controls.Grid>(w,"Picker").IsVisible);
                     Equal(true,w.IsVisible);
                     Equal(false,saved);
-                    Equal(key==13 ? "demo-vision-mini" : "",Field<TextBox>(w,"Model").Text);
+                    Equal(key==13 ? "demo-vision-mini" : "demo-vision",Field<TextBox>(w,"Model").Text);
                 }
                 Console.WriteLine("Settings: notes, format dropdown, filter focus, Esc and Enter verified.");
             }
             finally { w.Close(); }
+        }
+
+        static void CheckSettingsKeyEntry()
+        {
+            const string newService="https://other.invalid/v1", newModel="new-vision", newKey="replacement-test-key";
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            Settings saved=null;
+            bool requested=false;
+            var editor=new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub));
+            editor.RequestingModels+=()=>requested=true;
+            editor.ShowNear(null);
+            var w=editor.View;
+            try
+            {
+                var handle=new WindowInteropHelper(w).Handle;
+                var password=Field<PasswordBox>(w,"Password");
+                var mask=Field<TextBlock>(w,"KeyMask");
+                var hint=Field<TextBlock>(w,"KeyHint");
+                Equal(true,mask != null && mask.IsVisible && mask.Text.Length > 0);
+                Equal(false,hint.IsVisible);
+                Equal("",password.Password);
+                password.Focus();
+                PumpUntil(()=>password.IsKeyboardFocused);
+                PostMessage(handle,0x100,(IntPtr)8,(IntPtr)1);
+                PostMessage(handle,0x101,(IntPtr)8,(IntPtr)0xc0000001L);
+                PumpUntil(()=>!mask.IsVisible && hint.IsVisible);
+                Click(w,"FetchModels");
+                Equal(false,requested);
+                Equal(0,stub.Calls);
+                Click(w,"Save");
+                Equal(null,saved);
+                Equal(true,Field<TextBlock>(w,"Error").IsVisible);
+
+                password.Password=newKey;
+                Field<TextBox>(w,"Address").Text=newService;
+                Field<TextBox>(w,"Model").Text=newModel;
+                Click(w,"Save");
+                Equal(true,saved != null);
+                Equal(newService,saved.Address);
+                Equal(newModel,saved.Model);
+                Equal(newKey,saved.ResolveKey());
+                Console.WriteLine("Settings: masked key cleared with Backspace, empty key blocked, replacement saved for the new service.");
+            }
+            finally { if (w.IsVisible) w.Close(); }
         }
 
         static Rectangle WindowBounds(System.Windows.Window view)
