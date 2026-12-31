@@ -239,7 +239,7 @@ namespace HuaZhi
                 "行内 \\(x_1^2 + \\alpha\\)，独立 \\[\\frac{a}{b}\\]。\n" +
                 "**粗体 $\\frac{a}{b}$** 和 `\\(x^2\\)` 与 `$\\sqrt{x}$`。\n" +
                 "价格 $5 和 $12-$20，未闭合 \\(\\frac{a}{b} 和 \\[x^2。\n" +
-                "残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$。\n" +
+                "残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$、$\\sum ()$、$\\sum ( )$、$\\sum []$。\n" +
                 "错配 $x^{(i+1]}$、$x^{[i+1)}$、$x^{i+1]}$、$\\frac{1}{2} + \\unknown{x}$。\n" +
                 "过深 $" + deep + "$。\n" +
                 "未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。\n" +
@@ -260,7 +260,7 @@ namespace HuaZhi
             Equal(@"\frac{a}{b}", (string)bold.Inlines.OfType<Span>().Single().Tag);
 
             Equal("价格 $5 和 $12-$20，未闭合 \\(\\frac{a}{b} 和 \\[x^2。", AnswerRangeText(paragraphs[2]));
-            Equal("残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$。", AnswerRangeText(paragraphs[3]));
+            Equal("残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$、$\\sum ()$、$\\sum ( )$、$\\sum []$。", AnswerRangeText(paragraphs[3]));
             Equal("错配 $x^{(i+1]}$、$x^{[i+1)}$、$x^{i+1]}$、$\\frac{1}{2} + \\unknown{x}$。", AnswerRangeText(paragraphs[4]));
             Equal("过深 $" + deep + "$。", AnswerRangeText(paragraphs[5]));
             Equal("未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。", AnswerRangeText(paragraphs[6]));
@@ -320,12 +320,15 @@ namespace HuaZhi
                 "求根公式 $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$。\n" +
                 "已带括号 $\\frac{(a+b)}{c}$ 与 $\\frac{a}{(b+c)}$。\n" +
                 "歧义区分 $\\frac{1}{2x}$ 与 $\\frac{1}{2}x$；$\\sqrt{xy}$ 与 $\\sqrt{x}y$；$\\frac{1}{2}\\frac{1}{3}$。\n" +
-                "数字防粘连 $\\frac{1}{2}2$、$\\sqrt{2}3$、$2\\frac{1}{3}$、$\\frac{12}{34}$、$\\sqrt{12}$。\n" +
+                "数字防粘连 $\\frac{1}{2}2$、$\\sqrt{2}3$、$2\\frac{1}{3}$、$\\frac{12}{34}$、$\\sqrt{12}$、$2\\sqrt{x}$、$x\\frac{1}{2}$、$2\\cdot\\frac{1}{3}$、$2\\frac{a}{b}$。\n" +
+                "无空格紧邻 $x=\\frac{a}{b}$、$a+\\sqrt{x}$、$x=\\sum_{i=1}^n \\frac{1}{i}$、$x\\cdot\\sqrt{a}$、$a(\\frac{1}{2}+x)$。\n" +
+                "分隔与对称 $a-\\sum_{i=1}^n x_i$、$a,\\frac{1}{2}$、$a \\frac{1}{2}$、$\\frac{1}{2} a$、$2 \\frac{1}{3}$、$2+2\\frac{1}{3}$。\n" +
+                "运算符与除法 $x/\\frac{a}{b}$、$a\\div\\frac{b}{c}$、$a\\times\\frac{b}{c}$、$a\\pm\\sqrt{x}$、$-\\frac{a}{b}$、$x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}$、$(\\sum_{i=1}^n x_i)$。\n" +
                 "等价写法 $\\dfrac{a}{b}$、$\\tfrac{c}{2d}$ 与 $\\frac{a}{b} c$、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。";
             var document = RenderAnswerText(input);
             AssertNoUiContainers(document);
             var paragraphs = document.Blocks.Cast<Paragraph>().ToArray();
-            Equal(8, paragraphs.Length);
+            Equal(11, paragraphs.Length);
             Equal("负号 (-a)⁄b、√(-x)、√(x2) 与 √(a⁄b)。", AnswerRangeText(paragraphs[0]));
             Equal("空白乘法 (a b)⁄c 与 a⁄(b c)。", AnswerRangeText(paragraphs[1]));
             // Guard against confusing adjacent factors: \frac{1}{2x} vs \frac{1}{2}x, \sqrt{xy} vs \sqrt{x}y.
@@ -333,8 +336,27 @@ namespace HuaZhi
             Equal("求根公式 x = (-b ± √(b2 - 4ac))⁄(2a)。", AnswerRangeText(paragraphs[3]));
             Equal("已带括号 (a+b)⁄c 与 a⁄(b+c)。", AnswerRangeText(paragraphs[4]));
             Equal("歧义区分 1⁄(2x) 与 1⁄2·x；√(xy) 与 √x·y；1⁄2·1⁄3。", AnswerRangeText(paragraphs[5]));
-            Equal("数字防粘连 1⁄2·2、√2·3、2·1⁄3、12⁄34、√12。", AnswerRangeText(paragraphs[6]));
-            Equal("等价写法 a⁄b、c⁄(2d) 与 a⁄b·c、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。", AnswerRangeText(paragraphs[7]));
+            // Keep bare integer directly before a numeric fraction literal to avoid misreading mixed numbers as products.
+            Equal("数字防粘连 1⁄2·2、√2·3、$2\\frac{1}{3}$、12⁄34、√12、2·√x、x·1⁄2、2·1⁄3、2·a⁄b。", AnswerRangeText(paragraphs[6]));
+            Equal("无空格紧邻 x=a⁄b、a+√x、x=∑i=1n 1⁄i、x·√a、a(1⁄2+x)。", AnswerRangeText(paragraphs[7]));
+            Equal("分隔与对称 a-∑i=1n xi、a,1⁄2、a·1⁄2、1⁄2·a、$2 \\frac{1}{3}$、$2+2\\frac{1}{3}$。", AnswerRangeText(paragraphs[8]));
+            Equal("运算符与除法 x/(a⁄b)、a÷(b⁄c)、a×b⁄c、a±√x、-a⁄b、x=(-b±√(b2-4ac))⁄(2a)、(∑i=1n xi)。", AnswerRangeText(paragraphs[9]));
+            Equal("等价写法 a⁄b、c⁄(2d) 与 a⁄b·c、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。", AnswerRangeText(paragraphs[10]));
+        }
+
+        static void TestEscapedBracketPairsKeepOnlyTheUnescapedFormulaSelectable()
+        {
+            foreach (var delimiter in new[]{"()","[]"})
+            foreach (int count in new[]{1,2,3,4,5,4001})
+            {
+                string slashes=new string('\\',count);
+                string input=slashes+delimiter[0]+"x_i\\"+delimiter[1];
+                var doc=RenderAnswerText(input);
+                var math=TopMathSpans(doc.Blocks.FirstBlock);
+                Equal(count%2,math.Length);
+                Equal(count%2==0 ? input : slashes.Substring(1)+"xi",AnswerRangeText(doc.Blocks.FirstBlock));
+                if (math.Length>0) Equal("x_i",math[0].Tag);
+            }
         }
 
         static void TestAnswerTextScansLongUnclosedDelimitersAndBackslashesLinearly()

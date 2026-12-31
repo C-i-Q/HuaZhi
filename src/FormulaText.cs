@@ -43,6 +43,7 @@ namespace HuaZhi
             public bool HasMath;
             public bool IsSimpleAtom;
             public bool IsSimpleRadical;
+            public bool IsPureInteger;
             public bool HasTopLevelSuperscript;
             public bool WrappedInParens;
         }
@@ -117,8 +118,23 @@ namespace HuaZhi
                 {
                     look++;
                     while (look < text.Length && char.IsWhiteSpace(text[look])) look++;
+                    if (look >= text.Length) return false;
+                }
+                char next = text[look];
+                if (next == '(' || next == '[')
+                {
+                    // Reject empty bracket pairs like "\sum ()" or "\sum [ ]" as missing summands.
+                    int inner = look + 1;
+                    while (inner < text.Length && char.IsWhiteSpace(text[inner])) inner++;
+                    char closer = next == '(' ? ')' : ']';
+                    return inner < text.Length && text[inner] != closer;
                 }
                 return FollowedByFactor(look, stopAtBrace);
+            }
+
+            void TrimTrailingPlainSpace(StringBuilder plain)
+            {
+                while (plain.Length > 0 && char.IsWhiteSpace(plain[plain.Length - 1])) plain.Length--;
             }
 
             static bool IsFractionCommand(string command)
@@ -126,6 +142,12 @@ namespace HuaZhi
                 return command == "frac" || command == "dfrac" || command == "tfrac";
             }
 
+            static bool IsDivisionChar(char ch)
+            {
+                return ch == '/' || ch == '÷';
+            }
+
+            // Track strictly the immediately preceding token; trim space only when inserting explicit multiplication dot.
             ParseResult ParseSequence(ref int index, bool stopAtBrace, int depth, double fontSize, bool isRoot)
             {
                 if (depth > MaxDepth) return null;
@@ -133,13 +155,15 @@ namespace HuaZhi
                 var result = new ParseResult();
                 var plain = new StringBuilder();
                 var brackets = new Stack<char>();
-                bool canAttach = false, hasSub = false, hasSup = false;
-                bool seenContent = false, hasSpace = false, pendingSpace = false;
+                // Track whether the immediately preceding non-space token was a factor, bare integer, or division sign.
+                bool canAttach = false, prevNonSpaceCanEndFactor = false, prevNonSpaceIsPureInt = false;
+                bool prevWasDot = false, prevWasDivision = false, prevHadWhitespace = false;
+                bool hasSub = false, hasSup = false;
+                bool seenContent = false, hasSpace = false;
                 bool hasOuterOp = false, hasOuterFactorBreak = false;
                 bool hasOuterFrac = false, hasOuterSqrt = false, hasOuterSum = false;
                 bool hasOuterGroup = false, hasOuterSup = false;
                 int outerAtomKind = 0; // 0 = none, 1 = digit run, 2 = single letter/symbol, 3 = multiple factors
-                bool prevWasCompound = false, emittedDot = false;
 
                 while (index < text.Length)
                 {
@@ -158,7 +182,8 @@ namespace HuaZhi
                         result.Inlines.Add(script);
                         if (sub) hasSub = true; else { hasSup = true; if (brackets.Count == 0) hasOuterSup = true; }
                         result.HasMath = true;
-                        pendingSpace = false;
+                        prevNonSpaceCanEndFactor = true;
+                        prevNonSpaceIsPureInt = prevWasDot = prevWasDivision = prevHadWhitespace = false;
                         continue;
                     }
 
@@ -170,59 +195,70 @@ namespace HuaZhi
                         if (IsFractionCommand(command) || command == "sqrt" || command == "sum")
                         {
                             if (!TakeNode()) return null;
-                            if (brackets.Count == 0 && seenContent && pendingSpace) hasSpace = true;
-                            if (brackets.Count == 0 && seenContent && !pendingSpace && (outerAtomKind > 0 || prevWasCompound))
-                                hasOuterFactorBreak = true;
-                            bool precededByFactor = seenContent && !prevWasCompound && (outerAtomKind > 0 || canAttach);
-                            FlushPlain(plain, result.Inlines);
-
-                            if (IsFractionCommand(command) || command == "sqrt")
+                            bool isFrac = IsFractionCommand(command);
+                            bool precededByBareDigits = prevNonSpaceIsPureInt;
+                            bool precededByFactor = prevNonSpaceCanEndFactor;
+                            bool wrapAfterDivision = isFrac && prevWasDivision;
+                            if (brackets.Count == 0 && seenContent)
                             {
-                                bool isFrac = IsFractionCommand(command);
-                                // Insert an explicit multiplication dot between a preceding factor and \frac/\sqrt.
-                                if (precededByFactor && !pendingSpace && !emittedDot) result.Inlines.Add(new Run("·"));
+                                if (prevHadWhitespace) hasSpace = true;
+                                else if (outerAtomKind > 0 || hasOuterFrac || hasOuterSqrt) hasOuterFactorBreak = true;
+                            }
+                            if (isFrac || command == "sqrt")
+                            {
                                 if (isFrac)
                                 {
                                     ParseResult num = ReadBraceGroup(ref index, depth + 1, fontSize);
                                     ParseResult den = num == null ? null : ReadBraceGroup(ref index, depth + 1, fontSize);
                                     if (den == null) return null;
-                                    AppendFraction(result.Inlines, num, den, fontSize);
+                                    // Preserve literal text when a bare integer precedes a numeric fraction (mixed number).
+                                    if (precededByBareDigits && num.IsPureInteger && den.IsPureInteger) return null;
+                                    if (precededByFactor) TrimTrailingPlainSpace(plain);
+                                    FlushPlain(plain, result.Inlines);
+                                    if (precededByFactor) result.Inlines.Add(new Run("·"));
+                                    AppendWrapped(result.Inlines, FormatFraction(num, den, fontSize), wrapAfterDivision);
                                     if (brackets.Count == 0) hasOuterFrac = true;
                                 }
                                 else
                                 {
                                     ParseResult body = ReadBraceGroup(ref index, depth + 1, fontSize);
                                     if (body == null) return null;
+                                    if (precededByFactor) TrimTrailingPlainSpace(plain);
+                                    FlushPlain(plain, result.Inlines);
+                                    if (precededByFactor) result.Inlines.Add(new Run("·"));
                                     AppendSqrt(result.Inlines, body, fontSize);
                                     if (brackets.Count == 0) hasOuterSqrt = true;
                                 }
-                                prevWasCompound = true;
-                                emittedDot = false;
                                 if (FollowedByFactor(index, stopAtBrace))
                                 {
                                     SkipSpaces(ref index);
                                     result.Inlines.Add(new Run("·"));
-                                    emittedDot = true;
+                                    prevNonSpaceCanEndFactor = false;
+                                }
+                                else
+                                {
+                                    prevNonSpaceCanEndFactor = true;
                                 }
                             }
                             else
                             {
-                                if (precededByFactor && !pendingSpace && !emittedDot) result.Inlines.Add(new Run("·"));
                                 Inline lower, upper;
                                 if (!ReadSumLimits(ref index, depth + 1, fontSize, out lower, out upper)) return null;
                                 if (!HasValidSummand(index, stopAtBrace)) return null;
                                 if (lower != null || upper != null) SkipSpaces(ref index);
+                                if (precededByFactor) TrimTrailingPlainSpace(plain);
+                                FlushPlain(plain, result.Inlines);
+                                if (precededByFactor) result.Inlines.Add(new Run("·"));
                                 AppendSum(result.Inlines, lower, upper, fontSize);
                                 if (brackets.Count == 0) hasOuterSum = true;
-                                prevWasCompound = false;
-                                emittedDot = false;
+                                prevNonSpaceCanEndFactor = false;
                             }
 
                             result.HasMath = true;
                             canAttach = false;
                             hasSub = hasSup = false;
                             seenContent = true;
-                            pendingSpace = false;
+                            prevNonSpaceIsPureInt = prevWasDot = prevWasDivision = prevHadWhitespace = false;
                             continue;
                         }
 
@@ -230,7 +266,7 @@ namespace HuaZhi
                         if (!Symbols.TryGetValue(command, out symbol)) return null;
                         if (!TakeNode()) return null;
                         bool symIsOp = IsOperatorText(symbol);
-                        if (brackets.Count == 0 && seenContent && pendingSpace) hasSpace = true;
+                        if (brackets.Count == 0 && seenContent && prevHadWhitespace) hasSpace = true;
                         plain.Append(symbol);
                         if (brackets.Count == 0)
                         {
@@ -238,12 +274,12 @@ namespace HuaZhi
                             else outerAtomKind = outerAtomKind == 0 ? 2 : 3;
                         }
                         canAttach = char.IsLetterOrDigit(symbol[0]);
+                        prevNonSpaceCanEndFactor = !symIsOp;
+                        prevNonSpaceIsPureInt = prevWasDot = prevHadWhitespace = false;
+                        prevWasDivision = symbol == "÷";
                         result.HasMath = true;
                         hasSub = hasSup = false;
                         seenContent = true;
-                        pendingSpace = false;
-                        prevWasCompound = false;
-                        emittedDot = false;
                         continue;
                     }
 
@@ -256,56 +292,68 @@ namespace HuaZhi
                         if (brackets.Count >= MaxDepth) return null;
                         if (brackets.Count == 0)
                         {
-                            if (seenContent && pendingSpace) hasSpace = true;
+                            if (seenContent && prevHadWhitespace) hasSpace = true;
                             hasOuterGroup = true;
                         }
                         brackets.Push(next == '(' ? ')' : ']');
                         plain.Append(next);
-                        canAttach = false;
+                        canAttach = prevNonSpaceCanEndFactor = prevNonSpaceIsPureInt = prevWasDot = prevWasDivision = prevHadWhitespace = false;
                         seenContent = true;
-                        pendingSpace = false;
-                        prevWasCompound = false;
-                        emittedDot = false;
                     }
                     else if (next == ')' || next == ']')
                     {
                         if (brackets.Count == 0 || brackets.Pop() != next) return null;
                         plain.Append(next);
-                        canAttach = true;
+                        canAttach = prevNonSpaceCanEndFactor = true;
+                        prevNonSpaceIsPureInt = prevWasDot = prevWasDivision = prevHadWhitespace = false;
                         result.HasMath = true;
                         seenContent = true;
-                        pendingSpace = false;
-                        prevWasCompound = false;
-                        emittedDot = false;
                     }
                     else if (char.IsWhiteSpace(next))
                     {
-                        if (seenContent) pendingSpace = true;
+                        if (seenContent) prevHadWhitespace = true;
                         plain.Append(next);
                         canAttach = false;
                     }
                     else
                     {
-                        if (brackets.Count == 0 && seenContent && pendingSpace) hasSpace = true;
+                        if (brackets.Count == 0 && seenContent && prevHadWhitespace) hasSpace = true;
                         if (brackets.Count == 0 && next == '.' && !seenContent) return null;
                         bool isAtom = IsAtomChar(next);
+                        bool isDigit = IsDigit(next);
+                        bool prevTokenWasInt = prevNonSpaceIsPureInt && !prevHadWhitespace;
+                        // Keep track of whether the current token is strictly a bare integer (e.g. 2 or 12, not 2a or 1.2).
+                        bool startsPureInt = isDigit && ((!prevNonSpaceCanEndFactor && !prevWasDot) || prevHadWhitespace || prevTokenWasInt);
                         plain.Append(next);
-                        canAttach = isAtom;
+                        canAttach = prevNonSpaceCanEndFactor = isAtom;
+                        prevNonSpaceIsPureInt = startsPureInt;
+                        prevWasDot = next == '.';
+                        prevWasDivision = IsDivisionChar(next);
                         if (isOperator || next == '-' || next == '|')
                         {
-                            if (isOperator || next == '|' || seenContent || next == '-') result.HasMath = true;
+                            result.HasMath = true;
                             if (brackets.Count == 0) hasOuterOp = true;
+                            prevNonSpaceCanEndFactor = false;
+                            prevNonSpaceIsPureInt = false;
+                        }
+                        else if (next == ',')
+                        {
+                            if (brackets.Count == 0) hasOuterOp = true;
+                            prevNonSpaceCanEndFactor = false;
+                            prevNonSpaceIsPureInt = false;
+                        }
+                        else if (next == '.')
+                        {
+                            prevNonSpaceCanEndFactor = false;
+                            prevNonSpaceIsPureInt = false;
                         }
                         else if (brackets.Count == 0)
                         {
-                            if (next == ',') hasOuterOp = true;
-                            else if (IsDigit(next)) outerAtomKind = (outerAtomKind == 0 || outerAtomKind == 1) ? 1 : 3;
+                            if (isDigit) outerAtomKind = (outerAtomKind == 0 || outerAtomKind == 1) ? 1 : 3;
                             else if (isAtom) outerAtomKind = outerAtomKind == 0 ? 2 : 3;
                         }
                         seenContent = true;
-                        pendingSpace = false;
-                        prevWasCompound = false;
-                        emittedDot = false;
+                        prevHadWhitespace = false;
                     }
                     hasSub = hasSup = false;
                     index++;
@@ -320,8 +368,10 @@ namespace HuaZhi
                 result.WrappedInParens = IsWrappedByOuterBrackets(slice);
                 result.HasTopLevelSuperscript = hasOuterSup;
                 bool cleanSequence = !hasOuterOp && !hasSpace && !hasOuterFactorBreak && !hasOuterGroup;
+                bool pureAtomSequence = cleanSequence && !hasOuterFrac && !hasOuterSqrt && !hasOuterSum;
+                result.IsPureInteger = pureAtomSequence && outerAtomKind == 1 && !hasOuterSup && !hasSub;
                 // Only a multi-digit number or a single variable/Greek symbol stays unparenthesized as an operand.
-                result.IsSimpleAtom = cleanSequence && !hasOuterFrac && !hasOuterSqrt && !hasOuterSum && (outerAtomKind == 1 || outerAtomKind == 2);
+                result.IsSimpleAtom = pureAtomSequence && (outerAtomKind == 1 || outerAtomKind == 2);
                 result.IsSimpleRadical = cleanSequence && hasOuterSqrt && !hasOuterFrac && !hasOuterSum && outerAtomKind == 0;
                 return result;
             }
@@ -430,27 +480,29 @@ namespace HuaZhi
                 return true;
             }
 
-            static void AppendWrapped(List<Inline> target, ParseResult part, bool wrap)
+            static void AppendWrapped(List<Inline> target, IEnumerable<Inline> inlines, bool wrap)
             {
                 if (wrap) target.Add(new Run("("));
-                foreach (Inline inline in part.Inlines) target.Add(inline);
+                foreach (Inline inline in inlines) target.Add(inline);
                 if (wrap) target.Add(new Run(")"));
             }
 
-            static void AppendFraction(List<Inline> target, ParseResult numerator, ParseResult denominator, double fontSize)
+            static List<Inline> FormatFraction(ParseResult numerator, ParseResult denominator, double fontSize)
             {
+                var target = new List<Inline>();
                 bool wrapNum = !numerator.WrappedInParens && !numerator.IsSimpleAtom && !numerator.IsSimpleRadical;
                 bool wrapDen = !denominator.WrappedInParens && !denominator.IsSimpleAtom;
-                AppendWrapped(target, numerator, wrapNum);
+                AppendWrapped(target, numerator.Inlines, wrapNum);
                 target.Add(new Run(FractionSlash) { FontSize = fontSize });
-                AppendWrapped(target, denominator, wrapDen);
+                AppendWrapped(target, denominator.Inlines, wrapDen);
+                return target;
             }
 
             static void AppendSqrt(List<Inline> target, ParseResult body, double fontSize)
             {
                 target.Add(new Run("√") { FontSize = fontSize });
                 bool wrap = !body.WrappedInParens && (!body.IsSimpleAtom || body.HasTopLevelSuperscript);
-                AppendWrapped(target, body, wrap);
+                AppendWrapped(target, body.Inlines, wrap);
             }
 
             static void AppendSum(List<Inline> target, Inline lower, Inline upper, double fontSize)

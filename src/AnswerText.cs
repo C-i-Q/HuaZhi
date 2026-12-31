@@ -10,7 +10,6 @@ namespace HuaZhi
 {
     static class AnswerText
     {
-        const int MaxFormulaLength = 256;
         static readonly FontFamily Code = new FontFamily("Consolas, Microsoft YaHei UI");
         static readonly Brush Highlight = MakeBrush(229, 245, 239);
         static readonly Brush Heading = MakeBrush(15, 81, 72);
@@ -19,7 +18,12 @@ namespace HuaZhi
 
         public static void Render(FlowDocument document, string text)
         {
-            document.Blocks.Clear();
+            Render(document.Blocks,text);
+        }
+
+        public static void Render(BlockCollection blocks, string text)
+        {
+            blocks.Clear();
             bool hasBlocks = false;
             string[] lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             int[] displayEnds = FindDisplayEnds(lines);
@@ -39,12 +43,11 @@ namespace HuaZhi
                     while (close < lines.Length && !ClosesFence(lines[close], fence, fenceLength, indent)) close++;
                     if (close == lines.Length)
                     {
-                        AddLiteralLines(NewParagraph(document), lines, index, close);
-                        hasBlocks = true;
+                        AddLiteralLines(NewParagraph(blocks), lines, index, close);
                         break;
                     }
 
-                    var code = NewParagraph(document);
+                    var code = NewParagraph(blocks);
                     code.FontFamily = Code;
                     code.FontSize = 14;
                     code.LineHeight = 22;
@@ -59,7 +62,7 @@ namespace HuaZhi
                 int displayClose = displayEnds == null ? -1 : displayEnds[index];
                 if (displayClose > index)
                 {
-                    var paragraph = NewParagraph(document);
+                    var paragraph = NewParagraph(blocks);
                     string formula = string.Join(" ", lines, index + 1, displayClose - index - 1).Trim();
                     Span math = FormulaText.Format(formula, paragraph.FontSize);
                     if (math != null) paragraph.Inlines.Add(math);
@@ -74,7 +77,7 @@ namespace HuaZhi
                 int bodyStart;
                 string marker = ListMarker(content, out bodyStart);
                 bool first = !hasBlocks;
-                Paragraph prose = NewParagraph(document);
+                Paragraph prose = NewParagraph(blocks);
                 hasBlocks = true;
                 if (title || (first && marker == null && content.Length <= 44))
                 {
@@ -99,10 +102,10 @@ namespace HuaZhi
             return brush;
         }
 
-        static Paragraph NewParagraph(FlowDocument document)
+        static Paragraph NewParagraph(BlockCollection blocks)
         {
             var paragraph = new Paragraph { Margin = new Thickness(0, 0, 0, 11), LineHeight = 26 };
-            document.Blocks.Add(paragraph);
+            blocks.Add(paragraph);
             return paragraph;
         }
 
@@ -208,47 +211,40 @@ namespace HuaZhi
             return ends;
         }
 
-        static int[] BuildBackslashRunParity(string text)
+        static bool[] BuildBackslashRunParity(string text)
         {
             if (text.IndexOf('\\') < 0) return null;
-            var oddBefore = new int[text.Length];
-            int run = 0;
-            for (int index = 0; index < text.Length; index++)
-            {
-                oddBefore[index] = run & 1;
-                run = text[index] == '\\' ? run + 1 : 0;
-            }
+            var oddBefore = new bool[text.Length];
+            for (int i=1; i<text.Length; i++) oddBefore[i] = text[i-1]=='\\' && !oddBefore[i-1];
             return oddBefore;
         }
 
-        static int[] BuildBracketCloserEnds(string text, char opener, char closer, int[] oddSlash, out bool[] hasInteriorOpener)
+        // Match only the nearest unescaped opener of each kind. An unclosed opener stays literal
+        // and cannot consume a later formula. Never pair delimiters across inline code.
+        static int[] BracketMathEnds(string text, bool[] oddSlash)
         {
-            string closePattern = closer == ')' ? "\\)" : "\\]";
-            hasInteriorOpener = null;
-            if (text.IndexOf(closePattern, StringComparison.Ordinal) < 0) return null;
-            var ends = new int[text.Length];
-            hasInteriorOpener = new bool[text.Length];
-            int nextClose = -1, nextOpen = -1;
-            for (int index = text.Length - 1; index >= 0; index--)
+            if (oddSlash == null) return null;
+            int[] ends = null;
+            int paren = -1, bracket = -1;
+            for (int i=0; i+1<text.Length; i++)
             {
-                if (text[index] == '`')
-                {
-                    nextClose = nextOpen = -1;
-                }
-                else if (index + 1 < text.Length && text[index] == '\\' && (oddSlash == null || oddSlash[index] == 0))
-                {
-                    if (text[index + 1] == closer) nextClose = index;
-                    else if (text[index + 1] == opener) nextOpen = index;
-                }
-                ends[index] = nextClose;
-                hasInteriorOpener[index] = nextOpen >= index && nextClose > nextOpen;
+                if (text[i]=='`') paren = bracket = -1;
+                if (text[i]!='\\' || oddSlash[i]) continue;
+                char marker = text[i+1];
+                if (marker=='(') { paren=i; continue; }
+                if (marker=='[') { bracket=i; continue; }
+                int open = marker==')' ? paren : marker==']' ? bracket : -1;
+                if (open<0) continue;
+                if (ends==null) ends=new int[text.Length];
+                ends[open]=i;
+                if (marker==')') paren=-1; else bracket=-1;
             }
             return ends;
         }
 
-        static bool IsEscaped(int[] oddSlash, int index)
+        static bool IsEscaped(bool[] oddSlash, int index)
         {
-            return oddSlash != null && oddSlash[index] != 0;
+            return oddSlash != null && oddSlash[index];
         }
 
         // Index matching backtick runs once, so even unequal/unclosed runs take linear time.
@@ -270,30 +266,17 @@ namespace HuaZhi
             return ends;
         }
 
-        static void AddInlines(InlineCollection inlines, string text, double fontSize)
+        internal static void AddInlines(InlineCollection inlines, string text, double fontSize)
         {
             int[] codeEnds = CodeEnds(text);
-            int[] oddSlash = BuildBackslashRunParity(text);
-            int[] parenEnds = null, bracketEnds = null;
-            bool[] parenNested = null, bracketNested = null;
-            bool checkedParen = false, checkedBracket = false;
+            bool[] oddSlash = BuildBackslashRunParity(text);
+            int[] brackets = BracketMathEnds(text,oddSlash);
             int literal = 0;
             for (int index = 0; index < text.Length;)
             {
                 char marker = text[index];
                 if (marker != '`' && marker != '*' && marker != '$' && marker != '\\') { index++; continue; }
-                if (marker == '\\')
-                {
-                    if (index + 1 >= text.Length || IsEscaped(oddSlash, index))
-                    {
-                        // Skip an entire backslash run when consecutive backslashes cannot open a delimiter.
-                        while (index + 1 < text.Length && text[index + 1] == '\\') index++;
-                        index++;
-                        continue;
-                    }
-                    char opener = text[index + 1];
-                    if (opener != '(' && opener != '[') { index++; continue; }
-                }
+                if (marker == '\\' && (brackets==null || brackets[index]==0)) { index++; continue; }
                 int length = marker == '\\' ? 2 : MarkerLength(text, index);
                 int start = index + length;
                 if (marker != '\\' && IsEscaped(oddSlash, index)) { index = start; continue; }
@@ -323,52 +306,27 @@ namespace HuaZhi
                         (length == 2 || (!char.IsWhiteSpace(text[close - 1]) &&
                         (close + 1 == text.Length || !IsAsciiWord(text[close + 1])))))
                     {
-                        if (close - start <= MaxFormulaLength)
+                        if (close - start <= FormulaText.MaxLength)
                             styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
                         // A matched but unsupported expression stays entirely literal.
                         if (styled == null) { index = close + length; continue; }
                     }
-                    else if (close >= start && close - start > MaxFormulaLength)
+                    else if (close >= start && close - start > FormulaText.MaxLength)
                     {
                         // Skip over an oversized matched span so interior symbols cannot be misparsed.
                         index = close + length;
                         continue;
                     }
                 }
-                else if (marker == '\\' && start < text.Length)
+                else if (marker == '\\')
                 {
-                    char opener = text[index + 1];
-                    int[] ends;
-                    bool[] nested;
-                    if (opener == '(')
-                    {
-                        if (!checkedParen) { parenEnds = BuildBracketCloserEnds(text, '(', ')', oddSlash, out parenNested); checkedParen = true; }
-                        ends = parenEnds;
-                        nested = parenNested;
-                    }
-                    else
-                    {
-                        if (!checkedBracket) { bracketEnds = BuildBracketCloserEnds(text, '[', ']', oddSlash, out bracketNested); checkedBracket = true; }
-                        ends = bracketEnds;
-                        nested = bracketNested;
-                    }
-                    close = ends == null ? -1 : ends[start];
-                    if (close > start)
-                    {
-                        if (nested[start])
-                        {
-                            // An earlier opener before the closer was unclosed; keep it literal and let the inner one match.
-                            index = start;
-                            continue;
-                        }
-                        if (close - start <= MaxFormulaLength)
-                            styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
-                        // A matched but unsupported or oversized expression stays entirely literal.
-                        if (styled == null) { index = close + length; continue; }
-                    }
+                    close = brackets[index];
+                    if (close > start && close - start <= FormulaText.MaxLength)
+                        styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
+                    if (styled == null) { index = close + length; continue; }
                 }
 
-                if (styled == null) { index = marker == '\\' ? index + 1 : start; continue; }
+                if (styled == null) { index = start; continue; }
                 if (literal < index) inlines.Add(new Run(text.Substring(literal, index - literal)));
                 inlines.Add(styled);
                 literal = index = close + length;
@@ -376,7 +334,7 @@ namespace HuaZhi
             if (literal < text.Length) inlines.Add(new Run(text.Substring(literal)));
         }
 
-        static int FindDollarMathEnd(string text, int start, int length, int[] oddSlash)
+        static int FindDollarMathEnd(string text, int start, int length, bool[] oddSlash)
         {
             for (int close = text.IndexOfAny(MathStops, start); close >= 0;)
             {
@@ -394,7 +352,7 @@ namespace HuaZhi
             return -1;
         }
 
-        static int FindBoldEnd(string text, int start, int[] codeEnds, int[] oddSlash)
+        static int FindBoldEnd(string text, int start, int[] codeEnds, bool[] oddSlash)
         {
             for (int index = text.IndexOfAny(BoldStops, start); index >= 0; index = text.IndexOfAny(BoldStops, index))
             {
