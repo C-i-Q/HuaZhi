@@ -641,6 +641,135 @@ namespace HuaZhi
             w.Close();
         }
 
+        static void TestSavedMaskMatchesLengthAndClipsInsideField()
+        {
+            string dir = Path.Combine(Path.GetTempPath(),"HuaZhi-"+Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir,"settings.dat");
+            try
+            {
+                foreach (int length in new[] { 5, 20, 50, 240 })
+                {
+                    string secret = new string('k',length);
+                    Settings saved = null;
+                    var first = new SettingsWindow(new Settings(),s=>saved=s).View;
+                    try
+                    {
+                        Field<TextBox>(first,"Address").Text = Service;
+                        Field<TextBox>(first,"Model").Text = "demo-vision";
+                        Field<PasswordBox>(first,"Password").Password = secret;
+                        Click(first,"Save");
+                    }
+                    finally { first.Close(); }
+                    Equal(true,saved != null);
+                    saved.Save(path);
+                    var loaded = Settings.Load(path);
+                    var reopened = new SettingsWindow(loaded,s=>saved=s).View;
+                    try
+                    {
+                        var password = Field<PasswordBox>(reopened,"Password");
+                        var mask = Field<TextBlock>(reopened,"KeyMask");
+                        var root = Layout(reopened,320,370);
+                        var maskClip = (FrameworkElement)mask.Parent;
+                        var maskHost = (FrameworkElement)maskClip.Parent;
+                        Equal("",password.Password);
+                        Equal(Visibility.Visible,mask.Visibility);
+                        Equal(length,mask.Text.Length);
+                        Equal(new string(password.PasswordChar,length),mask.Text);
+                        Equal(password.FontFamily.Source,mask.FontFamily.Source);
+                        Equal(password.FontSize,mask.FontSize);
+                        Equal(true,root.ActualWidth <= 320);
+                        Equal(true,maskHost.ActualWidth <= 320);
+                        double maskLeft = mask.TranslatePoint(new Point(),root).X;
+                        double clipLeft = maskClip.TranslatePoint(new Point(),root).X;
+                        double clipRight = maskClip.TranslatePoint(new Point(maskClip.ActualWidth,0),root).X;
+                        double passLeft = password.TranslatePoint(new Point(),root).X;
+                        double passRight = password.TranslatePoint(new Point(password.ActualWidth,0),root).X;
+                        Equal(true,maskLeft >= passLeft && clipLeft >= passLeft && clipRight <= passRight + 0.5);
+                        Equal(true,mask.FontSize > 0 && mask.ActualHeight <= password.ActualHeight);
+                        if (length == 240)
+                        {
+                            Equal(true,maskClip.ClipToBounds);
+                            Equal(true,maskClip.ActualWidth <= password.ActualWidth - 10);
+                            Equal(true,mask.ActualWidth > maskClip.ActualWidth);
+                        }
+                        if (length == 20)
+                        {
+                            var sameMaskRef = mask.Text;
+                            Field<TextBox>(reopened,"Model").Text = "demo-vision-2";
+                            Equal(true,object.ReferenceEquals(sameMaskRef,mask.Text));
+                            Field<TextBox>(reopened,"Model").Text = "demo-vision";
+                            Field<TextBox>(reopened,"Address").Text = "https://other.invalid/v1";
+                            Equal(Visibility.Collapsed,mask.Visibility);
+                            Equal("",mask.Text);
+                            Field<TextBox>(reopened,"Address").Text = Service;
+                            Equal(Visibility.Visible,mask.Visibility);
+                            Equal(new string(password.PasswordChar,length),mask.Text);
+                            password.Password = "abc";
+                            Equal(Visibility.Collapsed,mask.Visibility);
+                            Equal("",mask.Text);
+                            password.Clear();
+                            Equal(Visibility.Collapsed,mask.Visibility);
+                            Equal("",mask.Text);
+                        }
+                        else
+                        {
+                            saved = null;
+                            Click(reopened,"Save");
+                            Equal(secret,saved.ResolveKey());
+                        }
+                    }
+                    finally { reopened.Close(); }
+                }
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
+        }
+
+        static void TestSavedMaskMatchesEnvKeyAndClearsOnBackspace()
+        {
+            string dir = Path.Combine(Path.GetTempPath(),"HuaZhi-"+Guid.NewGuid().ToString("N"));
+            string path = Path.Combine(dir,"settings.dat");
+            string variable = "TEST_" + Guid.NewGuid().ToString("N") + "_API_KEY";
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string secret = new string('e',37);
+                Environment.SetEnvironmentVariable(variable,secret);
+                using (var buf = new MemoryStream())
+                using (var w = new BinaryWriter(buf,System.Text.Encoding.UTF8))
+                {
+                    w.Write(3); w.Write(Service); w.Write("demo-vision"); w.Write("Alt + Q");
+                    w.Write(false); w.Write(variable); w.Write(""); w.Write(false); w.Write((byte)0); w.Flush();
+                    File.WriteAllBytes(path,System.Security.Cryptography.ProtectedData.Protect(buf.ToArray(),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                }
+                var loaded = Settings.Load(path);
+                Settings saved = null;
+                var view = new SettingsWindow(loaded,s=>saved=s).View;
+                try
+                {
+                    var password = Field<PasswordBox>(view,"Password");
+                    var mask = Field<TextBlock>(view,"KeyMask");
+                    Equal("",password.Password);
+                    Equal(Visibility.Visible,mask.Visibility);
+                    Equal(new string(password.PasswordChar,secret.Length),mask.Text);
+                    var handle = new System.Windows.Interop.WindowInteropHelper(view).EnsureHandle();
+                    password.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+                        System.Windows.Input.Keyboard.PrimaryDevice,System.Windows.Interop.HwndSource.FromHwnd(handle),
+                        Environment.TickCount,System.Windows.Input.Key.Back) { RoutedEvent = UIElement.PreviewKeyDownEvent });
+                    Equal(Visibility.Collapsed,mask.Visibility);
+                    Equal("",mask.Text);
+                    Equal(Visibility.Visible,Field<TextBlock>(view,"KeyHint").Visibility);
+                    Click(view,"Save");
+                    Equal(null,saved);
+                }
+                finally { view.Close(); }
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(variable,null);
+                if (Directory.Exists(dir)) Directory.Delete(dir,true);
+            }
+        }
+
         static void TestUpdateProtectsUnsavedChangesAndAllowsCancel()
         {
             var pending = new PendingRead();

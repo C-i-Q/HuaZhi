@@ -181,6 +181,7 @@ namespace HuaZhi
     {
         readonly TextBox address, model;
         readonly PasswordBox password;
+        readonly TextBlock keyMask;
         readonly CheckBox think, smartSearch;
         readonly Settings original;
         readonly Action<Settings> apply;
@@ -196,6 +197,7 @@ namespace HuaZhi
             think = Get<CheckBox>("Think");
             smartSearch = Get<CheckBox>("SmartSearch");
             password = Get<PasswordBox>("Password");
+            keyMask = Get<TextBlock>("KeyMask");
             // Populate the stored base URL before wiring up endpoint detection.
             address.Text = options.Address;
             model.Text = options.Model;
@@ -206,7 +208,7 @@ namespace HuaZhi
             model.TextChanged += delegate { restoreModel = false; Error(""); Refresh(); };
             password.PasswordChanged += delegate { EditKey(); };
             password.PreviewKeyDown += (s,e) => {
-                if ((e.Key == Key.Back || e.Key == Key.Delete) && ShowSavedKey)
+                if ((e.Key == Key.Back || e.Key == Key.Delete) && SavedKeyLength > 0)
                 {
                     e.Handled = true;
                     EditKey();
@@ -246,9 +248,9 @@ namespace HuaZhi
         }
 
         // Saved credentials stay out of the editable control, including environment bindings.
-        bool ShowSavedKey
+        int SavedKeyLength
         {
-            get { return !keyEdited && SameService && original.ResolveKey().Length > 0; }
+            get { return !keyEdited && SameService ? original.ResolveKey().Length : 0; }
         }
 
         void EditKey()
@@ -288,8 +290,11 @@ namespace HuaZhi
         {
             Hint("AddressHint", address.Text.Length == 0, "https://api.example.com/v1");
             Hint("ModelHint", model.Text.Length == 0, "输入或选择支持图片的模型 ID");
-            bool masked = ShowSavedKey;
-            Get<TextBlock>("KeyMask").Visibility = masked ? Visibility.Visible : Visibility.Collapsed;
+            int savedLength = SavedKeyLength;
+            bool masked = savedLength > 0;
+            if (keyMask.Text.Length != savedLength || (masked && keyMask.Text[0] != password.PasswordChar))
+                keyMask.Text = new string(password.PasswordChar,savedLength);
+            keyMask.Visibility = masked ? Visibility.Visible : Visibility.Collapsed;
             System.Windows.Automation.AutomationProperties.SetHelpText(password,masked ? "已保存密钥，输入即可替换。" : "");
             using (var value = password.SecurePassword)
                 Hint("KeyHint", !masked && value.Length == 0, "输入你的 API 密钥");
