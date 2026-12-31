@@ -14,6 +14,8 @@ namespace HuaZhi
         readonly int inset;
         readonly Rectangle initial;
         IntPtr companion;
+        Func<Rectangle,Size,double,Size> fitPanel;
+        Rectangle lastWork;
         Point grab;
         bool dragging;
 
@@ -104,7 +106,12 @@ namespace HuaZhi
             if (display != null) e.Graphics.DrawImageUnscaled(display, 0, 0);
         }
 
-        public void Attach(IntPtr panel) { companion = panel; }
+        public void Attach(IntPtr panel, Func<Rectangle,Size,double,Size> fit = null)
+        {
+            companion = panel;
+            fitPanel = fit;
+            lastWork = panel == IntPtr.Zero ? Rectangle.Empty : Screen.FromHandle(panel).WorkingArea;
+        }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -134,12 +141,20 @@ namespace HuaZhi
             NativeRect rect;
             if (companion == IntPtr.Zero || !GetWindowRect(companion, out rect)) return;
             var panel = Rectangle.FromLTRB(rect.Left,rect.Top,rect.Right,rect.Bottom);
+            Size actual = panel.Size;
+            if (fitPanel != null && lastWork != work)
+            {
+                var center = new Point(work.Left + work.Width / 2,work.Top + work.Height / 2);
+                uint dpi, dpiY;
+                double scale = GetDpiForMonitor(MonitorFromPoint(center,2),0,out dpi,out dpiY)==0 ? dpi / 96.0 : 1.0;
+                panel.Size = fitPanel(work,actual,scale);
+                lastWork = work;
+            }
             var linked = RegionMath.Follow(Bounds, next, panel, work);
             // Submit both moves in a single update. Leave keyboard focus and Z order intact.
-            const uint moveOnly = 0x0215; // NOSIZE | NOZORDER | NOACTIVATE | NOOWNERZORDER
-            // A narrower destination may need the companion reduced to its work area.
-            // Never resize the original crop or send a resize for an ordinary drag.
-            uint panelFlags = linked.Size == panel.Size ? moveOnly : moveOnly & ~1u;
+            const uint keepOrder = 0x0214; // NOZORDER | NOACTIVATE | NOOWNERZORDER
+            const uint noSize = 0x0001, moveOnly = keepOrder | noSize;
+            uint panelFlags = linked.Size == actual ? moveOnly : keepOrder;
             IntPtr batch = BeginDeferWindowPos(2);
             if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
             if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
@@ -172,6 +187,7 @@ namespace HuaZhi
             if (disposing && !IsDisposed)
             {
                 companion = IntPtr.Zero;
+                fitPanel = null;
                 if (display != null) display.Dispose();
             }
             base.Dispose(disposing);

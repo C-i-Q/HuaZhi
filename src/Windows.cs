@@ -26,6 +26,8 @@ namespace HuaZhi
 
         public readonly Window View;
         public SelectionPreview Preview { get; protected set; }
+        Size preferred, minimum;
+        Drawing.Size placed;
         protected T Get<T>(string name) where T : class { return (T)View.FindName(name); }
         protected Button ButtonNamed(string name) { return Get<Button>(name); }
 
@@ -69,6 +71,22 @@ namespace HuaZhi
             View.Activate();
         }
 
+        Drawing.Size FitPanel(Drawing.Rectangle work, Drawing.Size actual, double scale)
+        {
+            // Preserve a user's resize, but remember the unclipped size across a narrow work area.
+            if (!actual.IsEmpty)
+            {
+                double previous = GetDpiForWindow(new WindowInteropHelper(View).Handle) / 96.0;
+                if (actual.Width != placed.Width) preferred.Width = actual.Width / previous;
+                if (actual.Height != placed.Height) preferred.Height = actual.Height / previous;
+            }
+            View.MinWidth = Math.Min(minimum.Width,work.Width / scale);
+            View.MinHeight = Math.Min(minimum.Height,work.Height / scale);
+            placed = new Drawing.Size(Math.Min(work.Width,(int)Math.Ceiling(preferred.Width * scale)),
+                Math.Min(work.Height,(int)Math.Ceiling(preferred.Height * scale)));
+            return placed;
+        }
+
         public void ShowNear(Drawing.Rectangle? area, SelectionPreview preview = null)
         {
             Preview = preview;
@@ -88,10 +106,10 @@ namespace HuaZhi
                 // Move the hidden HWND onto the right monitor before converting DIPs to physical pixels.
                 SetWindowPos(hwnd, IntPtr.Zero, work.Left, work.Top, 0, 0, 0x0015);
                 double scale = GetDpiForWindow(hwnd) / 96.0;
-                var size = new Drawing.Size((int)Math.Ceiling(View.Width * scale), (int)Math.Ceiling(View.Height * scale));
+                preferred = new Size(View.Width,View.Height);
+                minimum = new Size(View.MinWidth,View.MinHeight);
+                var size = FitPanel(work,Drawing.Size.Empty,scale);
                 var rect = RegionMath.Place(area.Value, size, work);
-                View.MinWidth = Math.Min(View.MinWidth, work.Width / scale);
-                View.MinHeight = Math.Min(View.MinHeight, work.Height / scale);
                 SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0014);
             }
             else
@@ -116,7 +134,7 @@ namespace HuaZhi
                     new DoubleAnimation(0.62, 1, TimeSpan.FromMilliseconds(115)) { FillBehavior = FillBehavior.Stop });
             View.Show();
             View.Activate();
-            if (Preview != null) Preview.Attach(new WindowInteropHelper(View).Handle);
+            if (Preview != null) Preview.Attach(new WindowInteropHelper(View).Handle,FitPanel);
         }
     }
 

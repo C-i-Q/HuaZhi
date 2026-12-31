@@ -33,6 +33,7 @@ namespace HuaZhi
                         var input = Field<System.Windows.Controls.TextBox>(panel.View,panel == prompt ? "Input" : "Question");
                         PumpUntil(()=>input.IsKeyboardFocused);
                         var before = WindowBounds(panel.View);
+                        double minWidth=panel.View.MinWidth, minHeight=panel.View.MinHeight;
                         var narrow = new Rectangle(work.Left,work.Top,before.Width-25,work.Height);
                         var next = panel.Preview.Bounds;
                         next.Offset(8,6);
@@ -49,6 +50,23 @@ namespace HuaZhi
                         Equal(area.Size,panel.Preview.ImageArea.Size);
                         Equal(true,input.IsKeyboardFocused);
                         Equal(panel == prompt ? 0 : 1,http.Calls);
+                        if (panel == answer)
+                        {
+                            double scale=System.Windows.PresentationSource.FromVisual(panel.View).CompositionTarget.TransformToDevice.M11;
+                            var tiny=new Rectangle(work.Left,work.Top,(int)(320*scale),(int)(275*scale));
+                            move.Invoke(panel.Preview,new object[]{next,tiny});
+                            panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                            Equal(tiny,WindowBounds(panel.View));
+                            Equal(next,panel.Preview.Bounds);
+                            Equal(true,input.IsKeyboardFocused);
+                        }
+                        move.Invoke(panel.Preview,new object[]{next,work});
+                        panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        Equal(before.Size,WindowBounds(panel.View).Size);
+                        Equal(minWidth,panel.View.MinWidth);
+                        Equal(minHeight,panel.View.MinHeight);
+                        Equal(true,input.IsKeyboardFocused);
+                        DragPicture(panel.Preview,panel.View,8,6);
                     }
                 }
                 finally
