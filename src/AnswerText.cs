@@ -11,22 +11,11 @@ namespace HuaZhi
     static class AnswerText
     {
         const int MaxFormulaLength = 256;
-        const string MathOperators = "+=<>*/×·÷±≤≥≠≈∈∞→←";
         static readonly FontFamily Code = new FontFamily("Consolas, Microsoft YaHei UI");
         static readonly Brush Highlight = MakeBrush(229, 245, 239);
         static readonly Brush Heading = MakeBrush(15, 81, 72);
         static readonly char[] BoldStops = { '*', '`' };
         static readonly char[] MathStops = { '$', '`' };
-        static readonly Dictionary<string, string> MathSymbols = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            { "alpha", "α" }, { "beta", "β" }, { "gamma", "γ" }, { "delta", "δ" },
-            { "theta", "θ" }, { "lambda", "λ" }, { "mu", "μ" }, { "pi", "π" },
-            { "sigma", "σ" }, { "phi", "φ" }, { "omega", "ω" }, { "Delta", "Δ" },
-            { "times", "×" }, { "cdot", "·" }, { "div", "÷" }, { "pm", "±" },
-            { "le", "≤" }, { "leq", "≤" }, { "ge", "≥" }, { "geq", "≥" },
-            { "ne", "≠" }, { "neq", "≠" }, { "approx", "≈" }, { "in", "∈" },
-            { "infty", "∞" }, { "to", "→" }, { "rightarrow", "→" }, { "leftarrow", "←" }
-        };
 
         public static void Render(FlowDocument document, string text)
         {
@@ -63,15 +52,17 @@ namespace HuaZhi
                     continue;
                 }
 
-                if (content.TrimEnd() == "$$")
+                string trimmed = content.TrimEnd();
+                if (trimmed == "$$" || trimmed == "\\[")
                 {
+                    string closer = trimmed == "$$" ? "$$" : "\\]";
                     int close = index + 1;
-                    while (close < lines.Length && lines[close].Trim() != "$$" && FenceLength(lines[close].TrimStart()) == 0) close++;
-                    if (close < lines.Length && lines[close].Trim() == "$$")
+                    while (close < lines.Length && lines[close].Trim() != closer && FenceLength(lines[close].TrimStart()) == 0) close++;
+                    if (close < lines.Length && lines[close].Trim() == closer)
                     {
                         var paragraph = NewParagraph(document);
                         string formula = string.Join(" ", lines, index + 1, close - index - 1).Trim();
-                        Span math = FormatMath(formula, paragraph.FontSize);
+                        Span math = FormulaText.Format(formula, paragraph.FontSize);
                         if (math != null) paragraph.Inlines.Add(math);
                         else AddLiteralLines(paragraph, lines, index, close + 1);
                         index = close;
@@ -211,10 +202,16 @@ namespace HuaZhi
             for (int index = 0; index < text.Length;)
             {
                 char marker = text[index];
-                if (marker != '`' && marker != '*' && marker != '$') { index++; continue; }
-                int length = MarkerLength(text, index);
+                if (marker != '`' && marker != '*' && marker != '$' && marker != '\\') { index++; continue; }
+                int length = marker == '\\' ? 2 : MarkerLength(text, index);
                 int start = index + length;
-                if (Escaped(text, index)) { index = start; continue; }
+                if (marker == '\\')
+                {
+                    if (index + 1 >= text.Length || Escaped(text, index)) { index++; continue; }
+                    char opener = text[index + 1];
+                    if (opener != '(' && opener != '[') { index++; continue; }
+                }
+                else if (Escaped(text, index)) { index = start; continue; }
 
                 Inline styled = null;
                 int close = -1;
@@ -236,24 +233,74 @@ namespace HuaZhi
                 else if (marker == '$' && length <= 2 && start < text.Length &&
                     (length == 2 || (!char.IsWhiteSpace(text[start]) && (index == 0 || !IsAsciiWord(text[index - 1])))))
                 {
-                    close = text.IndexOfAny(MathStops, start);
-                    if (close > start && text[close] == '$' && MarkerLength(text, close) == length && !Escaped(text, close) &&
+                    close = FindDollarMathEnd(text, start, length);
+                    if (close > start &&
                         (length == 2 || (!char.IsWhiteSpace(text[close - 1]) &&
                         (close + 1 == text.Length || !IsAsciiWord(text[close + 1])))))
                     {
                         if (close - start <= MaxFormulaLength)
-                            styled = FormatMath(text.Substring(start, close - start).Trim(), fontSize);
+                            styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
+                        // A matched but unsupported expression stays entirely literal.
+                        if (styled == null) { index = close + length; continue; }
+                    }
+                    else if (close >= start && close - start > MaxFormulaLength)
+                    {
+                        // Skip over an oversized matched span so interior symbols cannot be misparsed.
+                        index = close + length;
+                        continue;
+                    }
+                }
+                else if (marker == '\\' && start < text.Length)
+                {
+                    char closer = text[index + 1] == '(' ? ')' : ']';
+                    close = FindBracketMathEnd(text, start, closer);
+                    if (close > start)
+                    {
+                        if (close - start <= MaxFormulaLength)
+                            styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
                         // A matched but unsupported expression stays entirely literal.
                         if (styled == null) { index = close + length; continue; }
                     }
                 }
 
-                if (styled == null) { index = start; continue; }
+                if (styled == null) { index = marker == '\\' ? index + 1 : start; continue; }
                 if (literal < index) inlines.Add(new Run(text.Substring(literal, index - literal)));
                 inlines.Add(styled);
                 literal = index = close + length;
             }
             if (literal < text.Length) inlines.Add(new Run(text.Substring(literal)));
+        }
+
+        static int FindDollarMathEnd(string text, int start, int length)
+        {
+            for (int close = text.IndexOfAny(MathStops, start); close >= 0;)
+            {
+                if (text[close] == '`') return -1;
+                if (!Escaped(text, close))
+                {
+                    int run = MarkerLength(text, close);
+                    if (run == length) return close;
+                    close += run;
+                }
+                else close++;
+                if (close >= text.Length) break;
+                close = text.IndexOfAny(MathStops, close);
+            }
+            return -1;
+        }
+
+        static int FindBracketMathEnd(string text, int start, char closer)
+        {
+            for (int index = start; index < text.Length; index++)
+            {
+                char ch = text[index];
+                if (ch == '`') return -1;
+                if (ch == '\\' && index + 1 < text.Length && !Escaped(text, index))
+                {
+                    if (text[index + 1] == closer) return index;
+                }
+            }
+            return -1;
         }
 
         static int FindBoldEnd(string text, int start, int[] codeEnds)
@@ -274,107 +321,14 @@ namespace HuaZhi
             return -1;
         }
 
-        // Deliberately small: construct WPF text only, and abandon the whole expression on unknown syntax.
-        static Span FormatMath(string formula, double fontSize)
+        static bool IsAsciiWord(char value)
         {
-            if (formula.Length == 0 || formula.Length > MaxFormulaLength) return null;
-            var result = new Span();
-            var plain = new StringBuilder();
-            bool hasMath = formula.Length == 1 && char.IsLetter(formula[0]);
-            bool canAttach = false;
-            bool subscript = false, superscript = false;
-            char closingBracket = '\0';
-            for (int index = 0; index < formula.Length;)
-            {
-                char next = formula[index];
-                if (next == '_' || next == '^')
-                {
-                    bool sub = next == '_';
-                    if (!canAttach || (sub ? subscript : superscript)) return null;
-                    index++;
-                    string script = ReadScript(formula, ref index);
-                    if (script == null) return null;
-                    if (plain.Length > 0) result.Inlines.Add(new Run(plain.ToString()));
-                    plain.Clear();
-                    result.Inlines.Add(new Run(script)
-                    {
-                        FontSize = fontSize * 0.78,
-                        BaselineAlignment = sub ? BaselineAlignment.Subscript : BaselineAlignment.Superscript
-                    });
-                    if (sub) subscript = true; else superscript = true;
-                    hasMath = true;
-                    continue;
-                }
-
-                if (next == '\\')
-                {
-                    string symbol = ReadSymbol(formula, ref index);
-                    if (symbol == null) return null;
-                    plain.Append(symbol);
-                    canAttach = char.IsLetterOrDigit(symbol[0]);
-                    hasMath = true;
-                }
-                else
-                {
-                    bool isOperator = MathOperators.IndexOf(next) >= 0;
-                    if (!IsAsciiWord(next) && !char.IsWhiteSpace(next) && !isOperator && "-(),.[]|".IndexOf(next) < 0 &&
-                        !(next >= 'Α' && next <= 'ω')) return null;
-
-                    if (next == '(' || next == '[')
-                    {
-                        if (closingBracket != '\0') return null;
-                        closingBracket = next == '(' ? ')' : ']';
-                    }
-                    else if (next == ')' || next == ']')
-                    {
-                        if (closingBracket != next) return null;
-                        closingBracket = '\0';
-                        hasMath = true;
-                    }
-                    plain.Append(next);
-                    canAttach = IsAsciiWord(next) || next == ')' || next == ']' || (next >= 'Α' && next <= 'ω');
-                    hasMath |= isOperator || (next == '-' && index > 0);
-                    index++;
-                }
-                subscript = superscript = false;
-            }
-            // Bare amounts or words between dollar signs are ambiguous; keep their delimiters.
-            if (closingBracket != '\0' || !hasMath) return null;
-            if (plain.Length > 0) result.Inlines.Add(new Run(plain.ToString()));
-            return result;
-        }
-
-        static string ReadScript(string text, ref int index)
-        {
-            if (index == text.Length) return null;
-            if (text[index] == '\\') return ReadSymbol(text, ref index);
-            if (text[index] != '{') return IsAsciiWord(text[index]) ? text[index++].ToString() : null;
-            int start = ++index;
-            if (index < text.Length && (text[index] == '+' || text[index] == '-')) index++;
-            int atom = index;
-            while (index < text.Length && IsAsciiWord(text[index])) index++;
-            if (index == atom || index == text.Length || text[index] != '}') return null;
-            string script = text.Substring(start, index - start);
-            index++;
-            return script;
-        }
-
-        static string ReadSymbol(string text, ref int index)
-        {
-            int start = ++index;
-            while (index < text.Length && IsAsciiLetter(text[index])) index++;
-            string symbol;
-            return MathSymbols.TryGetValue(text.Substring(start, index - start), out symbol) ? symbol : null;
+            return IsAsciiLetter(value) || IsDigit(value);
         }
 
         static bool IsAsciiLetter(char value)
         {
             return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z');
-        }
-
-        static bool IsAsciiWord(char value)
-        {
-            return IsAsciiLetter(value) || IsDigit(value);
         }
 
         static bool IsDigit(char value)
