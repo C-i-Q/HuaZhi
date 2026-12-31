@@ -77,15 +77,65 @@ namespace HuaZhi
         public static Rectangle Place(Rectangle area, Size desired, Rectangle work)
         {
             int w = Math.Min(desired.Width, work.Width), h = Math.Min(desired.Height, work.Height);
-            int x = area.Left, y = area.Top;
             const int gap = 14;
-            if (area.Right + gap + w <= work.Right) x = area.Right + gap;
-            else if (area.Left - gap - w >= work.Left) x = area.Left - gap - w;
-            else if (area.Bottom + gap + h <= work.Bottom) y = area.Bottom + gap;
-            else if (area.Top - gap - h >= work.Top) y = area.Top - gap - h;
-            else { x = area.Right + gap; y = area.Bottom + gap; }
-            return new Rectangle(Math.Max(work.Left, Math.Min(x, work.Right - w)),
-                Math.Max(work.Top, Math.Min(y, work.Bottom - h)), w, h);
+            int minX = work.Left, maxX = work.Right - w;
+            int minY = work.Top, maxY = work.Bottom - h;
+            int clampedX = Clamp(area.Left, minX, maxX);
+            int clampedY = Clamp(area.Top, minY, maxY);
+
+            // Preserve preferred side order (right, left, bottom, top) with the 14px breathing room first.
+            if ((long)area.Right + gap + w <= work.Right) return new Rectangle(Clamp(area.Right + gap, minX, maxX), clampedY, w, h);
+            if ((long)area.Left - gap - w >= work.Left) return new Rectangle(Clamp(area.Left - gap - w, minX, maxX), clampedY, w, h);
+            if ((long)area.Bottom + gap + h <= work.Bottom) return new Rectangle(clampedX, Clamp(area.Bottom + gap, minY, maxY), w, h);
+            if ((long)area.Top - gap - h >= work.Top) return new Rectangle(clampedX, Clamp(area.Top - gap - h, minY, maxY), w, h);
+
+            // Tighten the gap down to 0 before accepting any overlap.
+            if ((long)area.Right + w <= work.Right) return new Rectangle(maxX, clampedY, w, h);
+            if ((long)area.Left - w >= work.Left) return new Rectangle(minX, clampedY, w, h);
+            if ((long)area.Bottom + h <= work.Bottom) return new Rectangle(clampedX, maxY, w, h);
+            if ((long)area.Top - h >= work.Top) return new Rectangle(clampedX, minY, w, h);
+
+            // No gap-free placement exists inside work: pick the candidate with minimum overlap area.
+            // Edge-aligned candidates precede corners so ties stay aligned; fixed order (right, left, bottom, top)
+            // allocates nothing on drag hot paths. Corners follow right-top, right-bottom, left-top, left-bottom.
+            int bestX = maxX, bestY = clampedY;
+            long bestOverlap = OverlapArea(bestX, bestY, w, h, area);
+            Consider(minX, clampedY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            Consider(clampedX, maxY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            Consider(clampedX, minY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            Consider(maxX, minY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            Consider(maxX, maxY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            Consider(minX, minY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            Consider(minX, maxY, w, h, area, ref bestX, ref bestY, ref bestOverlap);
+            return new Rectangle(bestX, bestY, w, h);
+        }
+
+        static int Clamp(int value, int min, int max)
+        {
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
+        }
+
+        static void Consider(int x, int y, int w, int h, Rectangle area, ref int bestX, ref int bestY, ref long bestOverlap)
+        {
+            long overlap = OverlapArea(x, y, w, h, area);
+            if (overlap < bestOverlap)
+            {
+                bestOverlap = overlap;
+                bestX = x;
+                bestY = y;
+            }
+        }
+
+        static long OverlapArea(int x, int y, int w, int h, Rectangle area)
+        {
+            long left = Math.Max((long)x, area.Left);
+            long top = Math.Max((long)y, area.Top);
+            long right = Math.Min((long)x + w, area.Right);
+            long bottom = Math.Min((long)y + h, area.Bottom);
+            if (right <= left || bottom <= top) return 0L;
+            return (right - left) * (bottom - top);
         }
     }
 }
