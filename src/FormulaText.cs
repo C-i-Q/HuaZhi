@@ -100,7 +100,12 @@ namespace HuaZhi
                 char next = text[look];
                 if (stopAtBrace && next == '}') return false;
                 if (IsAtomChar(next) || next == '(' || next == '[') return true;
-                if (next != '\\') return false;
+                return IsOperandCommandAt(look);
+            }
+
+            bool IsOperandCommandAt(int look)
+            {
+                if (text[look] != '\\') return false;
                 int end = look + 1;
                 while (end < text.Length && IsAsciiLetter(text[end])) end++;
                 string cmd = text.Substring(look + 1, end - look - 1);
@@ -109,27 +114,35 @@ namespace HuaZhi
                 return Symbols.TryGetValue(cmd, out symbol) && !IsOperatorText(symbol);
             }
 
+            // Require an actual operand (allowing unary '-' and nested brackets), rejecting "(())", "(,)", "(+)", etc.
             bool HasValidSummand(int index, bool stopAtBrace)
             {
                 int look = index;
-                while (look < text.Length && char.IsWhiteSpace(text[look])) look++;
-                if (look >= text.Length) return false;
-                if (text[look] == '-')
+                int depth = 0;
+                bool seenMinus = false;
+                while (look < text.Length)
                 {
-                    look++;
                     while (look < text.Length && char.IsWhiteSpace(text[look])) look++;
                     if (look >= text.Length) return false;
+                    char next = text[look];
+                    if (stopAtBrace && next == '}') return false;
+                    if (next == '-')
+                    {
+                        if (seenMinus) return false;
+                        seenMinus = true;
+                        look++;
+                        continue;
+                    }
+                    if (next == '(' || next == '[')
+                    {
+                        if (++depth > MaxDepth) return false;
+                        seenMinus = false;
+                        look++;
+                        continue;
+                    }
+                    return IsAtomChar(next) || IsOperandCommandAt(look);
                 }
-                char next = text[look];
-                if (next == '(' || next == '[')
-                {
-                    // Reject empty bracket pairs like "\sum ()" or "\sum [ ]" as missing summands.
-                    int inner = look + 1;
-                    while (inner < text.Length && char.IsWhiteSpace(text[inner])) inner++;
-                    char closer = next == '(' ? ')' : ']';
-                    return inner < text.Length && text[inner] != closer;
-                }
-                return FollowedByFactor(look, stopAtBrace);
+                return false;
             }
 
             void TrimTrailingPlainSpace(StringBuilder plain)
@@ -369,7 +382,7 @@ namespace HuaZhi
                 result.HasTopLevelSuperscript = hasOuterSup;
                 bool cleanSequence = !hasOuterOp && !hasSpace && !hasOuterFactorBreak && !hasOuterGroup;
                 bool pureAtomSequence = cleanSequence && !hasOuterFrac && !hasOuterSqrt && !hasOuterSum;
-                result.IsPureInteger = pureAtomSequence && outerAtomKind == 1 && !hasOuterSup && !hasSub;
+                result.IsPureInteger = IsPureIntegerText(slice);
                 // Only a multi-digit number or a single variable/Greek symbol stays unparenthesized as an operand.
                 result.IsSimpleAtom = pureAtomSequence && (outerAtomKind == 1 || outerAtomKind == 2);
                 result.IsSimpleRadical = cleanSequence && hasOuterSqrt && !hasOuterFrac && !hasOuterSum && outerAtomKind == 0;
@@ -527,6 +540,14 @@ namespace HuaZhi
         static bool IsAsciiWord(char value)
         {
             return IsAsciiLetter(value) || IsDigit(value);
+        }
+
+        static bool IsPureIntegerText(string value)
+        {
+            if (value.Length == 0) return false;
+            for (int i = 0; i < value.Length; i++)
+                if (!IsDigit(value[i])) return false;
+            return true;
         }
 
         static bool IsDigit(char value)

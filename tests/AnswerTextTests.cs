@@ -239,7 +239,7 @@ namespace HuaZhi
                 "行内 \\(x_1^2 + \\alpha\\)，独立 \\[\\frac{a}{b}\\]。\n" +
                 "**粗体 $\\frac{a}{b}$** 和 `\\(x^2\\)` 与 `$\\sqrt{x}$`。\n" +
                 "价格 $5 和 $12-$20，未闭合 \\(\\frac{a}{b} 和 \\[x^2。\n" +
-                "残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$、$\\sum ()$、$\\sum ( )$、$\\sum []$。\n" +
+                "残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$、$\\sum ()$、$\\sum ( )$、$\\sum []$、$\\sum (())$、$\\sum ([])$、$\\sum (,)$、$\\sum (+)$、$\\sum (-)$、$\\sum (-())$。\n" +
                 "错配 $x^{(i+1]}$、$x^{[i+1)}$、$x^{i+1]}$、$\\frac{1}{2} + \\unknown{x}$。\n" +
                 "过深 $" + deep + "$。\n" +
                 "未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。\n" +
@@ -260,7 +260,7 @@ namespace HuaZhi
             Equal(@"\frac{a}{b}", (string)bold.Inlines.OfType<Span>().Single().Tag);
 
             Equal("价格 $5 和 $12-$20，未闭合 \\(\\frac{a}{b} 和 \\[x^2。", AnswerRangeText(paragraphs[2]));
-            Equal("残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$、$\\sum ()$、$\\sum ( )$、$\\sum []$。", AnswerRangeText(paragraphs[3]));
+            Equal("残缺 $\\frac{a}{}$、$\\frac{a}$、$\\sqrt{}$、$\\sum_{i=1}^{n}$、$\\sum^n+,$、$\\sum_{i=1}^n + x$、$\\sum_{i=1}^n )$、$\\sum_{i=1}^n \\times x$、$\\sum ()$、$\\sum ( )$、$\\sum []$、$\\sum (())$、$\\sum ([])$、$\\sum (,)$、$\\sum (+)$、$\\sum (-)$、$\\sum (-())$。", AnswerRangeText(paragraphs[3]));
             Equal("错配 $x^{(i+1]}$、$x^{[i+1)}$、$x^{i+1]}$、$\\frac{1}{2} + \\unknown{x}$。", AnswerRangeText(paragraphs[4]));
             Equal("过深 $" + deep + "$。", AnswerRangeText(paragraphs[5]));
             Equal("未知 $\\frac{\\unknown}{b}$ 和 $\\sqrt{\\text{x}}$。", AnswerRangeText(paragraphs[6]));
@@ -320,10 +320,10 @@ namespace HuaZhi
                 "求根公式 $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$。\n" +
                 "已带括号 $\\frac{(a+b)}{c}$ 与 $\\frac{a}{(b+c)}$。\n" +
                 "歧义区分 $\\frac{1}{2x}$ 与 $\\frac{1}{2}x$；$\\sqrt{xy}$ 与 $\\sqrt{x}y$；$\\frac{1}{2}\\frac{1}{3}$。\n" +
-                "数字防粘连 $\\frac{1}{2}2$、$\\sqrt{2}3$、$2\\frac{1}{3}$、$\\frac{12}{34}$、$\\sqrt{12}$、$2\\sqrt{x}$、$x\\frac{1}{2}$、$2\\cdot\\frac{1}{3}$、$2\\frac{a}{b}$。\n" +
+                "数字防粘连 $\\frac{1}{2}2$、$\\sqrt{2}3$、$2\\frac{1}{3}$、$\\frac{12}{34}$、$\\sqrt{12}$、$2\\sqrt{x}$、$x\\frac{1}{2}$、$2\\cdot\\frac{1}{3}$、$2\\frac{a}{b}$、$2\\frac{1.5}{3}$、$2\\frac{1_23}{4}$。\n" +
                 "无空格紧邻 $x=\\frac{a}{b}$、$a+\\sqrt{x}$、$x=\\sum_{i=1}^n \\frac{1}{i}$、$x\\cdot\\sqrt{a}$、$a(\\frac{1}{2}+x)$。\n" +
                 "分隔与对称 $a-\\sum_{i=1}^n x_i$、$a,\\frac{1}{2}$、$a \\frac{1}{2}$、$\\frac{1}{2} a$、$2 \\frac{1}{3}$、$2+2\\frac{1}{3}$。\n" +
-                "运算符与除法 $x/\\frac{a}{b}$、$a\\div\\frac{b}{c}$、$a\\times\\frac{b}{c}$、$a\\pm\\sqrt{x}$、$-\\frac{a}{b}$、$x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}$、$(\\sum_{i=1}^n x_i)$。\n" +
+                "运算符与除法 $x/\\frac{a}{b}$、$a\\div\\frac{b}{c}$、$a\\times\\frac{b}{c}$、$a\\pm\\sqrt{x}$、$-\\frac{a}{b}$、$x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}$、$(\\sum_{i=1}^n x_i)$、$\\sum (-x_i)$、$\\sum (-(x_i+1))$。\n" +
                 "等价写法 $\\dfrac{a}{b}$、$\\tfrac{c}{2d}$ 与 $\\frac{a}{b} c$、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。";
             var document = RenderAnswerText(input);
             AssertNoUiContainers(document);
@@ -337,10 +337,10 @@ namespace HuaZhi
             Equal("已带括号 (a+b)⁄c 与 a⁄(b+c)。", AnswerRangeText(paragraphs[4]));
             Equal("歧义区分 1⁄(2x) 与 1⁄2·x；√(xy) 与 √x·y；1⁄2·1⁄3。", AnswerRangeText(paragraphs[5]));
             // Keep bare integer directly before a numeric fraction literal to avoid misreading mixed numbers as products.
-            Equal("数字防粘连 1⁄2·2、√2·3、$2\\frac{1}{3}$、12⁄34、√12、2·√x、x·1⁄2、2·1⁄3、2·a⁄b。", AnswerRangeText(paragraphs[6]));
+            Equal("数字防粘连 1⁄2·2、√2·3、$2\\frac{1}{3}$、12⁄34、√12、2·√x、x·1⁄2、2·1⁄3、2·a⁄b、2·1.5⁄3、2·123⁄4。", AnswerRangeText(paragraphs[6]));
             Equal("无空格紧邻 x=a⁄b、a+√x、x=∑i=1n 1⁄i、x·√a、a(1⁄2+x)。", AnswerRangeText(paragraphs[7]));
             Equal("分隔与对称 a-∑i=1n xi、a,1⁄2、a·1⁄2、1⁄2·a、$2 \\frac{1}{3}$、$2+2\\frac{1}{3}$。", AnswerRangeText(paragraphs[8]));
-            Equal("运算符与除法 x/(a⁄b)、a÷(b⁄c)、a×b⁄c、a±√x、-a⁄b、x=(-b±√(b2-4ac))⁄(2a)、(∑i=1n xi)。", AnswerRangeText(paragraphs[9]));
+            Equal("运算符与除法 x/(a⁄b)、a÷(b⁄c)、a×b⁄c、a±√x、-a⁄b、x=(-b±√(b2-4ac))⁄(2a)、(∑i=1n xi)、∑(-xi)、∑(-(xi+1))。", AnswerRangeText(paragraphs[9]));
             Equal("等价写法 a⁄b、c⁄(2d) 与 a⁄b·c、$\\frac{a}{b}^2$、$\\sqrt{a}^2$。", AnswerRangeText(paragraphs[10]));
         }
 
