@@ -297,7 +297,7 @@ namespace HuaZhi
                 try
                 {
                     answer.Begin(new Bitmap(selection.Width, selection.Height));
-                    PumpUntil(() => Field<TextBox>(answer.View, "Question").IsEnabled);
+                    WaitForAnswer(answer.View);
                     var work = Forms.Screen.FromRectangle(selection).WorkingArea;
                     Bounds rc;
                     Equal(true, GetWindowRect(new WindowInteropHelper(answer.View).Handle, out rc));
@@ -309,6 +309,7 @@ namespace HuaZhi
                 finally { answer.View.Close(); }
             }
             CheckSettingsActions();
+            CheckShortcutActions();
             var editor = new SettingsWindow(new Settings(), s => {});
             editor.ShowNear(null);
             try
@@ -325,6 +326,51 @@ namespace HuaZhi
                 Equal(true, work.Contains(actual));
             }
             finally { editor.View.Close(); }
+        }
+
+        static void CheckShortcutActions()
+        {
+            Settings saved=null;
+            var editor=new SettingsWindow(Config(),s=>saved=s);
+            editor.ShowNear(null);
+            var w=editor.View;
+            try
+            {
+                var handle=new WindowInteropHelper(w).Handle;
+                var record=Field<Button>(w,"RecordShortcut");
+                var save=Field<Button>(w,"Save");
+                record.Focus();
+                PumpUntil(()=>record.IsKeyboardFocused);
+                PostMessage(handle,0x100,(IntPtr)13,(IntPtr)1);
+                PostMessage(handle,0x101,(IntPtr)13,(IntPtr)1);
+                PumpUntil(()=>!save.IsEnabled);
+                Equal(null,saved);
+                PostMessage(handle,0x100,(IntPtr)27,(IntPtr)1);
+                PostMessage(handle,0x100,(IntPtr)27,(IntPtr)0x40000001);
+                PostMessage(handle,0x101,(IntPtr)27,(IntPtr)1);
+                PumpUntil(()=>save.IsEnabled);
+                Equal(true,w.IsVisible);
+                Equal("Alt + Q",Caps(w));
+                StartRecording(w);
+                Field<TextBox>(w,"Model").Focus();
+                PumpUntil(()=>save.IsEnabled);
+                Equal("Alt + Q",Caps(w));
+                StartRecording(w);
+                // WM_SYSKEYDOWN/UP directed only to our HWND (Alt + K, with context and scan codes).
+                PostMessage(handle,0x104,(IntPtr)0x12,(IntPtr)0x20380001);
+                PostMessage(handle,0x104,(IntPtr)0x4b,(IntPtr)0x20250001);
+                PostMessage(handle,0x105,(IntPtr)0x4b,(IntPtr)0xe0250001L);
+                PostMessage(handle,0x105,(IntPtr)0x12,(IntPtr)0xc0380001L);
+                PumpUntil(()=>save.IsEnabled);
+                Equal("Alt + K",Caps(w));
+                Equal(false,editor.CloseForSelection());
+                Equal(true,w.IsVisible);
+                Equal(null,saved);
+                Click(w,"Save");
+                Equal("Alt + K",saved.Hotkey);
+                Console.WriteLine("Shortcut: keyboard start, held Escape, focus loss, Alt+K, draft and save verified.");
+            }
+            finally { if (w.IsVisible) w.Close(); }
         }
 
         static void CheckSettingsActions()
@@ -430,7 +476,7 @@ namespace HuaZhi
                     Equal(0,http.Calls);
                     IntPtr first = kept.Handle;
                     Field<Button>(prompt.View,"Submit").RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
-                    PumpUntil(() => Field<TextBox>(answer.View,"Question").IsEnabled);
+                    WaitForAnswer(answer.View);
                     Equal(true,kept.Visible);
                     Equal(first,kept.Handle);
                     Equal(area,kept.ImageArea);
@@ -447,7 +493,8 @@ namespace HuaZhi
                     Equal(true,http.Request.Contains(original));
                     Field<TextBox>(answer.View,"Question").Text = "举例";
                     Field<Button>(answer.View,"Send").RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
-                    PumpUntil(() => http.Calls == 2 && Field<TextBox>(answer.View,"Question").IsEnabled);
+                    WaitForAnswer(answer.View);
+                    Equal(2,http.Calls);
                     Equal(true,kept.Visible);
                     using (var pixels = new Bitmap(kept.Width,kept.Height))
                     {

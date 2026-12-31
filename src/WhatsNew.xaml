@@ -47,24 +47,24 @@
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel Margin="25,22,25,6">
                         <DockPanel>
-                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M1,0 L15,8 9,10 6,16 Z M13,13 L16,16"/></Border>
+                            <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.45" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M2,1 H16 Q18,1 18,3 V12 Q18,14 16,14 H2 Q0,14 0,12 V3 Q0,1 2,1 Z M4,5 H4.5 M9,5 H9.5 M14,5 H14.5 M5,10 H13"/></Border>
                             <StackPanel>
-                                <TextBlock Text="单击打开，双击框选" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="单击托盘图标打开设置或回到当前问答。右键菜单也换上了新图标。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="直接按下新的快捷键" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="点设置顶部的键帽，按新组合键，再保存。按 Esc 取消录入，也可以恢复为 Alt + Q。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel Margin="0,18,0,18">
                             <Border Style="{StaticResource NoteIcon}"><Path Stroke="{StaticResource Green}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 H1 M0,6 H1 M0,12 H1 M6,0 H16 M6,6 H16 M6,12 H13"/></Border>
                             <StackPanel>
-                                <TextBlock Text="多讲一步，解释更清楚" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="先给结论，再结合你框选的内容解释原因和用法。遇到抽象概念，还会举个例子。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="看完结论，一键追问" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="点「详细解释」或「举个例子」直接追问。回答时可以先写下一问，草稿会等你发送。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                         <DockPanel>
-                            <Border Style="{StaticResource NoteIcon}"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                            <Border Style="{StaticResource NoteIcon}"><TextBlock Text="&#xE71B;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
                             <StackPanel>
-                                <TextBlock Text="框选和获取模型优先" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="启动时不用等更新检查结束。检查中断时，点设置页右上角的「重新检查」即可。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="粘贴完整接口地址" Style="{StaticResource NoteTitle}"/>
+                                <TextBlock Text="API 基础地址也支持粘贴完整的对话接口地址。划知会识别格式，保留服务商的路径。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>

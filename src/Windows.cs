@@ -176,7 +176,7 @@ namespace HuaZhi
 
     sealed partial class SettingsWindow : PanelWindow
     {
-        readonly TextBox address, model, shortcut;
+        readonly TextBox address, model;
         readonly PasswordBox password;
         readonly CheckBox think, smartSearch;
         readonly Settings original;
@@ -188,25 +188,15 @@ namespace HuaZhi
             apply = save;
             address = Get<TextBox>("Address");
             model = Get<TextBox>("Model");
-            shortcut = Get<TextBox>("Shortcut");
             think = Get<CheckBox>("Think");
             smartSearch = Get<CheckBox>("SmartSearch");
             password = Get<PasswordBox>("Password");
-            shortcut.Text = options.Hotkey;
             think.IsChecked = options.Thinking;
             smartSearch.IsChecked = options.SmartSearch;
             if (options.Configured) ButtonNamed("Save").Content = "保存设置";
             SetupActions(client,exitForUpdate);
-            address.TextChanged += delegate {
-                InvalidateModels();
-                password.Clear();
-                model.Clear();
-                if (!SameService) think.IsChecked = false;
-                Refresh();
-            };
             model.TextChanged += delegate { Error(""); Refresh(); };
             password.PasswordChanged += delegate { InvalidateModels(); Refresh(); };
-            shortcut.TextChanged += delegate { DrawKeys(); };
             think.Checked += delegate { Refresh(); };
             think.Unchecked += delegate { Refresh(); };
             smartSearch.Checked += delegate { Refresh(); };
@@ -215,7 +205,7 @@ namespace HuaZhi
             View.LocationChanged += delegate { if (Mouse.LeftButton == MouseButtonState.Released) FitWorkArea(); };
             View.DpiChanged += delegate { View.Dispatcher.BeginInvoke(new Action(FitWorkArea)); };
             ButtonNamed("Save").Click += delegate { Save(); };
-            DrawKeys();
+            SetupShortcut();
             Refresh();
         }
 
@@ -237,7 +227,7 @@ namespace HuaZhi
 
         bool SameService
         {
-            get { return original.Configured && (string.IsNullOrWhiteSpace(address.Text) || Settings.NormalizeAddress(address.Text) == original.Address); }
+            get { return original.Configured && serviceAddress == original.Address; }
         }
 
         void Refresh()
@@ -258,43 +248,25 @@ namespace HuaZhi
             hint.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void DrawKeys()
-        {
-            var row = Get<StackPanel>("Keys");
-            row.Children.Clear();
-            string text;
-            try { text = Shortcut.Parse(shortcut.Text).ToString(); }
-            catch (ArgumentException) { text = original.Hotkey; }
-            foreach (string key in text.Split('+'))
-            {
-                if (row.Children.Count > 0) row.Children.Add(new TextBlock { Text = "+", Margin = new Thickness(5,0,5,1),
-                    Foreground = (Brush)View.Resources["Sub"], VerticalAlignment = VerticalAlignment.Center });
-                row.Children.Add(new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1,1,1,2),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(193, 217, 209)), Background = Brushes.White,
-                    Padding = new Thickness(8,2,8,3), Child = new TextBlock { Text = key.Trim(), FontFamily = new FontFamily("Segoe UI"),
-                        Foreground = (Brush)View.Resources["Green"], FontWeight = FontWeights.SemiBold, FontSize = 14 }});
-            }
-        }
-
         public void Warn(string message)
         {
-            Get<Expander>("Advanced").IsExpanded = true;
+            Get<ScrollViewer>("Scroller").ScrollToTop();
             Error(message);
         }
 
         void Save()
         {
-            if (Installing || models != null || (lookup.Busy && !fetching)) return;
+            if (recording || Installing || models != null || (lookup.Busy && !fetching)) return;
             Settings edited;
             try
             {
                 string id = SameService && string.IsNullOrWhiteSpace(model.Text) ? original.Model : model.Text;
-                edited = original.Edit(ServiceAddress, id, shortcut.Text, think.IsChecked == true, password.Password,
+                edited = original.Edit(serviceAddress, id, shortcut, think.IsChecked == true, password.Password,
                     smartSearch.IsChecked == true, (ApiFormat)Get<ComboBox>("Format").SelectedIndex);
             }
             catch (ArgumentException e) { Error(e.Message); return; }
             try { apply(edited); }
-            catch (InvalidOperationException) { Warn("快捷键已被占用，请换一个组合键。"); return; }
+            catch (InvalidOperationException) { Warn("快捷键已被占用，请点上方键帽换一个组合键。"); ButtonNamed("RecordShortcut").Focus(); return; }
             catch (Exception) { Error("设置保存失败，请检查当前用户的本地应用数据目录是否可写。"); return; }
             View.Close();
         }

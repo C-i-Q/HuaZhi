@@ -130,6 +130,28 @@ namespace HuaZhi
             finally { if (Directory.Exists(dir)) Directory.Delete(dir,true); }
         }
 
+        static void TestUpdateNotificationPreservesQuestionOrAnswer()
+        {
+            foreach (bool isPrompt in new[]{true,false})
+            using (var app=new Tray("unused",new CatalogStub()))
+            using (var chat=new Chat(new EndpointStub()))
+            {
+                PanelWindow panel=isPrompt ? (PanelWindow)new QuestionWindow(new Bitmap(24,22),(image,q,p,web)=>image.Dispose()) :
+                    new AnswerWindow(Config(),chat,()=>{});
+                var draft=Field<System.Windows.Controls.TextBox>(panel.View,isPrompt ? "Input" : "Question");
+                draft.Text="尚未发送";
+                bool closed=false;
+                panel.View.Closed+=delegate { closed=true; };
+                var field=typeof(Tray).GetField(isPrompt ? "prompt" : "answer",BindingFlags.Instance|BindingFlags.NonPublic);
+                field.SetValue(app,panel);
+                var icon=TrayField<NotifyIcon>(app,"tray");
+                typeof(NotifyIcon).GetMethod("OnBalloonTipClicked",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(icon,null);
+                Equal(false,closed);
+                Equal("尚未发送",draft.Text);
+                Equal(null,TrayField<SettingsWindow>(app,"editor"));
+            }
+        }
+
         static void TestTrayMenuKeepsThreeActionsAndRoundsSelection()
         {
             using (var app=new Tray("unused",new CatalogStub()))

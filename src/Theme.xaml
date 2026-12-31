@@ -91,7 +91,7 @@
         <Setter.Value>
             <ControlTemplate TargetType="Expander">
                 <StackPanel>
-                    <ToggleButton x:Name="Switch" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Cursor="Hand" AutomationProperties.Name="快捷键与偏好">
+                    <ToggleButton x:Name="Switch" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Cursor="Hand" AutomationProperties.Name="回答偏好">
                         <ToggleButton.Template>
                             <ControlTemplate TargetType="ToggleButton">
                                 <Border Background="Transparent" Padding="2,12">

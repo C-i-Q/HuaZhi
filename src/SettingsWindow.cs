@@ -21,7 +21,23 @@ namespace HuaZhi
         public event Action RetryUpdate;
         public event Action RequestingModels;
         public bool Installing { get; private set; }
-        string ServiceAddress { get { return string.IsNullOrWhiteSpace(address.Text) ? original.Address : address.Text; } }
+        string serviceAddress;
+        ApiFormat? detectedFormat;
+
+        void AddressGuide()
+        {
+            var format=(ApiFormat)Get<ComboBox>("Format").SelectedIndex;
+            string suffix=Settings.ApiPath(format);
+            bool empty=string.IsNullOrWhiteSpace(address.Text);
+            string text=empty ? "填服务商提供的 Base URL，也可粘贴完整对话接口地址。" :
+                serviceAddress.Length==0 ? "请用 HTTPS 地址，去掉账号、查询参数和锚点。" :
+                detectedFormat==format ? "已识别 " + suffix + "，不会重复添加。" :
+                detectedFormat.HasValue ? "将按所选格式改用 " + suffix + "。" :
+                "发送时会附加 " + suffix + "，不会自动添加 /v1。";
+            Hint("AddressGuide",!empty || address.IsKeyboardFocused,text);
+            address.ToolTip=text;
+            System.Windows.Automation.AutomationProperties.SetHelpText(address,text);
+        }
 
         void SetupActions(SettingsClient transport, Action exitForUpdate)
         {
@@ -31,16 +47,33 @@ namespace HuaZhi
             picker = Get<Grid>("Picker");
             Get<Grid>("Body").SizeChanged += (s,e) => {
                 if (!e.WidthChanged) return;
-                bool narrow = e.NewSize.Width < 370;
-                Get<StackPanel>("ContextLabel").Visibility = Get<ContentControl>("HeroArt").Visibility =
-                    narrow ? Visibility.Collapsed : Visibility.Visible;
-                Grid.SetColumnSpan(Get<StackPanel>("HeroText"),narrow ? 2 : 1);
+                Get<StackPanel>("ContextLabel").Visibility = e.NewSize.Width < 370 ? Visibility.Collapsed : Visibility.Visible;
+                FitShortcut();
             };
             var format = Get<ComboBox>("Format");
+            serviceAddress = original.Address;
+            ApiFormat manualFormat = original.Format;
+            bool detecting = false;
+            address.IsKeyboardFocusWithinChanged += delegate { AddressGuide(); };
+            address.TextChanged += delegate {
+                InvalidateModels();
+                detectedFormat = null;
+                serviceAddress = string.IsNullOrWhiteSpace(address.Text) ? original.Address :
+                    Settings.ReadAddressInput(address.Text,out detectedFormat);
+                detecting = true;
+                try { format.SelectedIndex = (int)(detectedFormat ?? manualFormat); }
+                finally { detecting = false; }
+                password.Clear();
+                model.Clear();
+                if (!SameService) think.IsChecked = false;
+                AddressGuide();
+                Refresh();
+            };
             format.SelectionChanged += delegate {
                 InvalidateModels();
                 bool responses = format.SelectedIndex == (int)ApiFormat.Responses;
-                address.ToolTip = "OpenAI 兼容基础地址，发送时会附加 " + (responses ? "/responses" : "/chat/completions");
+                if (!detecting) manualFormat = (ApiFormat)format.SelectedIndex;
+                AddressGuide();
                 think.ToolTip = responses ? "仅在模型支持 reasoning.effort 时开启" : "仅在接口支持 thinking 和 reasoning_effort 时开启";
             };
             format.SelectedIndex = (int)original.Format;
@@ -107,8 +140,14 @@ namespace HuaZhi
 
         void SetBusy(bool busy)
         {
-            ButtonNamed("FetchModels").IsEnabled = ButtonNamed("CheckUpdate").IsEnabled = !busy;
-            Get<TextBlock>("FetchLabel").Text = busy && fetching ? "获取中…" : "获取模型";
+            var fetch=ButtonNamed("FetchModels");
+            bool canCancel=busy && fetching;
+            fetch.IsEnabled = !busy || canCancel;
+            fetch.ToolTip = canCancel ? "取消获取，保留当前输入" : "按当前地址和密钥获取模型列表";
+            System.Windows.Automation.AutomationProperties.SetName(fetch,canCancel ? "取消获取模型" : "获取模型 ID");
+            Get<TextBlock>("FetchLabel").Text = canCancel ? "取消获取" : "获取模型";
+            Get<TextBlock>("FetchGlyph").Text = canCancel ? "\uE711" : "\uEA37";
+            ButtonNamed("CheckUpdate").IsEnabled = !busy;
             ButtonNamed("Release").IsEnabled = !busy;
         }
 
@@ -147,7 +186,8 @@ namespace HuaZhi
 
         void FetchModels()
         {
-            var service = ServiceAddress;
+            if (lookup.Busy) { if (fetching) InvalidateModels(); return; }
+            var service = serviceAddress;
             string key;
             try { key = original.ListingKey(service,password.Password); }
             catch (ArgumentException e) { Error(e.Message); return; }
@@ -155,6 +195,7 @@ namespace HuaZhi
             Error("");
             RunLookup(true,ct => client.ModelsAsync(service,key,ct),(ids,error) => {
                 if (ids == null) { Error(error); return; }
+                CancelShortcut();
                 models = ids;
                 ButtonNamed("CheckUpdate").IsEnabled = false;
                 ButtonNamed("Save").IsEnabled = ButtonNamed("Save").IsDefault = false;
@@ -198,6 +239,7 @@ namespace HuaZhi
 
         public bool CloseForSelection()
         {
+            if (recording) return false;
             if (Installing || lookup.Busy || models != null || original.ResolveKey().Length==0 || Unsaved())
             {
                 if (!Installing && !lookup.Busy && models==null && Unsaved()) Error("有未保存的改动。请先保存设置，再框选。");
@@ -237,7 +279,7 @@ namespace HuaZhi
 
         void LockForUpdate(bool locked)
         {
-            Get<StackPanel>("Connection").IsEnabled = Get<Expander>("Advanced").IsEnabled =
+            Get<StackPanel>("Connection").IsEnabled = Get<Expander>("Advanced").IsEnabled = Get<StackPanel>("HeroText").IsEnabled =
                 ButtonNamed("Save").IsEnabled = ButtonNamed("Version").IsEnabled = !locked;
             ButtonNamed("DismissUpdate").Content = locked ? "取消" : "稍后";
             ButtonNamed("Release").Visibility = locked ? Visibility.Collapsed : Visibility.Visible;
@@ -247,13 +289,13 @@ namespace HuaZhi
         {
             using (var value = password.SecurePassword)
                 return address.Text.Length > 0 || model.Text.Length > 0 || value.Length > 0 ||
-                    shortcut.Text != original.Hotkey || think.IsChecked != original.Thinking ||
+                    shortcut != original.Hotkey || think.IsChecked != original.Thinking ||
                     smartSearch.IsChecked != original.SmartSearch || Get<ComboBox>("Format").SelectedIndex != (int)original.Format;
         }
 
         void DownloadUpdate(Action exitForUpdate)
         {
-            if (update == null || !update.CanInstall || lookup.Busy || Installing) return;
+            if (recording || update == null || !update.CanInstall || lookup.Busy || Installing) return;
             var status = Get<TextBlock>("UpdateStatus");
             if (Unsaved()) { status.Text = "请先保存改动，再重新打开设置更新。"; return; }
             var package = update;

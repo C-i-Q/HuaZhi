@@ -33,7 +33,7 @@ namespace HuaZhi
             // Hold the original binding until both the new registration and the disk write succeed.
             int nextId = currentId == 1 ? 2 : 1;
             if (!RegisterHotKey(Handle, nextId, parsed.Modifiers | 0x4000, parsed.Key))
-                throw new InvalidOperationException("快捷键已被占用，请展开设置更换组合键。");
+                throw new InvalidOperationException("快捷键已被占用，请换一个组合键。");
             try { persist(); }
             catch { UnregisterHotKey(Handle, nextId); throw; }
             if (currentId != 0) UnregisterHotKey(Handle, currentId);

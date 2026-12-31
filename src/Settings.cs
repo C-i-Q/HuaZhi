@@ -19,13 +19,14 @@ namespace HuaZhi
         public bool SmartSearch { get; private set; }
         public ApiFormat Format { get; private set; }
         string variable, secret;
-        public Uri Endpoint { get { return new Uri(Address + (Format == ApiFormat.Responses ? "/responses" : "/chat/completions")); } }
+        public Uri Endpoint { get { return new Uri(Address + ApiPath(Format)); } }
+        public static string ApiPath(ApiFormat format) { return format == ApiFormat.Responses ? "/responses" : "/chat/completions"; }
         public bool Configured { get { return Address.Length != 0 && Model.Length != 0 && (secret.Length != 0 || variable.Length != 0); } }
 
         public Settings()
         {
             Address = Model = variable = secret = "";
-            Hotkey = "Alt + Q";
+            Hotkey = Shortcut.Default;
         }
 
         public string ResolveKey()
@@ -45,6 +46,23 @@ namespace HuaZhi
                 address.IndexOfAny(new[] { '\r', '\n', '\\' }) >= 0)
                 return "";
             return uri.AbsoluteUri.TrimEnd('/');
+        }
+
+        // Only interpret an explicitly entered URL. Stored addresses are already base URLs.
+        public static string ReadAddressInput(string text, out ApiFormat? detected)
+        {
+            detected = null;
+            string normalized = NormalizeAddress(text);
+            if (normalized.Length == 0) return "";
+            string path = new Uri(normalized).AbsolutePath;
+            foreach (var format in new[] { ApiFormat.ChatCompletions, ApiFormat.Responses })
+            {
+                string suffix = ApiPath(format);
+                if (!path.EndsWith(suffix,StringComparison.Ordinal)) continue;
+                detected = format;
+                return normalized.Substring(0,normalized.Length - suffix.Length).TrimEnd('/');
+            }
+            return normalized;
         }
 
         // Model discovery is also available before a model or a valid hotkey has been selected.
@@ -140,6 +158,7 @@ namespace HuaZhi
 
     sealed class Shortcut
     {
+        public const string Default = "Alt + Q";
         public int Modifiers { get; private set; }
         public int Key { get; private set; }
         string label;

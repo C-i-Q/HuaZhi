@@ -74,15 +74,26 @@
             <ScrollViewer x:Name="Scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
               <StackPanel>
                <Border Background="#EDF8F4" CornerRadius="0,0,24,24">
-                <Grid Margin="24,6,14,14">
+                <Grid Margin="24,6,14,14" MinHeight="97">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="0.68*"/></Grid.ColumnDefinitions>
                     <ContentControl x:Name="HeroArt" Grid.Column="1" Content="FIFO" ContentTemplate="{StaticResource WordSelection}" Height="97" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                     <StackPanel x:Name="HeroText" VerticalAlignment="Center" Margin="0,0,0,2">
-                        <TextBlock Text="框选想看懂的内容" FontSize="21" FontWeight="SemiBold" Foreground="#143D38" TextWrapping="Wrap"/>
-                        <WrapPanel Margin="0,13,0,0">
-                            <StackPanel x:Name="Keys" Orientation="Horizontal"/>
-                            <TextBlock FontSize="13" VerticalAlignment="Center" Text="回车解释" Foreground="#37665C" Margin="10,0,0,1"/>
-                        </WrapPanel>
+                        <DockPanel>
+                            <Button x:Name="ResetShortcut" DockPanel.Dock="Right" Padding="9,2" Margin="4,0,0,0" Foreground="{StaticResource Green}" Visibility="Collapsed" Content="恢复默认" ToolTip="恢复为 Alt + Q，保存后生效" AutomationProperties.Name="恢复默认快捷键 Alt + Q"/>
+                            <TextBlock x:Name="ShortcutTitle" Text="框选想看懂的内容" FontSize="21" FontWeight="SemiBold" Foreground="#143D38" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <Button x:Name="RecordShortcut" HorizontalAlignment="Left" Padding="5,3,8,3" Margin="-6,6,0,0" InputMethod.IsInputMethodEnabled="False" Foreground="{StaticResource Green}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,1">
+                                    <Path x:Name="EditGlyph" Data="M1,10 L1,13 4,13 13,4 10,1 Z M8,3 L11,6" Stroke="{StaticResource Green}" StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                    <TextBlock x:Name="ShortcutAction" Text="修改快捷键" FontWeight="Medium"/>
+                                </StackPanel>
+                                <Viewbox StretchDirection="DownOnly" Stretch="Uniform" HorizontalAlignment="Left">
+                                    <StackPanel x:Name="Keys" Orientation="Horizontal"/>
+                                </Viewbox>
+                            </DockPanel>
+                        </Button>
+                        <TextBlock x:Name="ShortcutHint" Style="{StaticResource Hint}" Margin="0,2,4,0" Visibility="Collapsed"/>
                     </StackPanel>
                 </Grid>
                </Border>
@@ -108,6 +119,7 @@
                             <TextBox x:Name="Address" AutomationProperties.Name="API 基础地址" MaxLength="2048" Height="37"/>
                             <TextBlock x:Name="AddressHint" Style="{StaticResource Placeholder}"/>
                         </Grid>
+                        <TextBlock x:Name="AddressGuide" Style="{StaticResource Hint}" Margin="2,4,0,0" Visibility="Collapsed"/>
                         <TextBlock Text="API 密钥" FontWeight="Medium" Margin="0,12,0,6"/>
                         <Grid>
                             <PasswordBox x:Name="Password" AutomationProperties.Name="API 密钥" Height="37" MaxLength="8192"/>
@@ -117,7 +129,7 @@
                         <DockPanel>
                             <Button x:Name="FetchModels" DockPanel.Dock="Right" Height="37" MinWidth="99" Padding="12,4" Margin="8,0,0,0" Background="{StaticResource Soft}" Foreground="{StaticResource Green}" FontWeight="SemiBold" AutomationProperties.Name="获取模型 ID" ToolTip="按当前地址和密钥获取模型列表">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock FontFamily="{StaticResource Icons}" Text="&#xEA37;" Margin="0,1,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="FetchGlyph" FontFamily="{StaticResource Icons}" Text="&#xEA37;" Margin="0,1,6,0" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="FetchLabel" Text="获取模型"/>
                                 </StackPanel>
                             </Button>
@@ -132,16 +144,12 @@
                         <Expander.Header>
                             <DockPanel>
                                 <TextBlock Text="&#xE9E9;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" Margin="0,2,12,0"/>
-                                <TextBlock Text="快捷键与偏好" FontWeight="Medium" Foreground="{StaticResource Ink}" Margin="0,0,8,0"/>
+                                <TextBlock Text="回答偏好" FontWeight="Medium" Foreground="{StaticResource Ink}" Margin="0,0,8,0"/>
                                 <TextBlock x:Name="ModeHint" Foreground="{StaticResource Sub}" FontSize="13" VerticalAlignment="Center" TextAlignment="Right"/>
                             </DockPanel>
                         </Expander.Header>
                         <StackPanel Margin="2,4,2,15">
-                            <DockPanel>
-                                <TextBlock Text="全局快捷键" Style="{StaticResource Hint}" Width="94" VerticalAlignment="Center"/>
-                                <TextBox x:Name="Shortcut" AutomationProperties.Name="全局快捷键" MaxLength="32" Height="36" ToolTip="例如 Alt + Q 或 Ctrl + Shift + J"/>
-                            </DockPanel>
-                            <CheckBox x:Name="Think" Style="{StaticResource SettingToggle}" Margin="0,14,0,0" AutomationProperties.Name="高强度思考" ToolTip="仅在接口支持 thinking 和 reasoning_effort 时开启">
+                            <CheckBox x:Name="Think" Style="{StaticResource SettingToggle}" Margin="0,4,0,0" AutomationProperties.Name="高强度思考" ToolTip="仅在接口支持 thinking 和 reasoning_effort 时开启">
                                 <TextBlock Text="高强度思考"/>
                             </CheckBox>
                             <CheckBox x:Name="SmartSearch" Style="{StaticResource SettingToggle}" Margin="0,14,0,0" AutomationProperties.Name="智能联网搜索">

@@ -90,8 +90,10 @@ namespace HuaZhi
                 singleClick.Start();
             };
             tray.MouseDoubleClick += (sender,e) => { if (e.Button == MouseButtons.Left) Choose(); };
-            tray.BalloonTipClicked += delegate { ShowSettings(""); };
-            hotkeys.Triggered += Choose;
+            tray.BalloonTipClicked += delegate { OpenPanel(); };
+            hotkeys.Triggered += delegate {
+                if (editor == null || !editor.RecordActiveShortcut(hotkeys.Active)) Choose();
+            };
             hotkeys.OpenRequested += OpenPanel;
             Application.Idle += Start;
         }

@@ -41,7 +41,7 @@ namespace HuaZhi
                 Equal(true,web.IsChecked == true);
                 result.Begin(new Bitmap(30,30));
                 Equal(false,web.IsEnabled);
-                PumpUntil(()=>question.IsEnabled);
+                WaitForAnswer(result.View);
                 Equal(true,web.IsEnabled);
                 Equal(Visibility.Visible,sources.Visibility);
                 Equal(2,sources.ContextMenu.Items.Count);
@@ -51,7 +51,7 @@ namespace HuaZhi
                 question.Text = "再讲简单一点";
                 Field<Button>(result.View,"Send").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Equal(Visibility.Collapsed,sources.Visibility);
-                PumpUntil(()=>question.IsEnabled);
+                WaitForAnswer(result.View);
                 Equal(1,feed.Calls);
                 Equal(3,http.Calls);
                 Equal(null,sources.ContextMenu);
@@ -77,7 +77,7 @@ namespace HuaZhi
                 Equal("已停止", Field<TextBlock>(w,"Status").Text);
                 Field<CheckBox>(w,"Web").IsChecked = false;
                 Field<Button>(w,"Action").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                PumpUntil(()=>Field<TextBox>(w,"Question").IsEnabled);
+                WaitForAnswer(w);
                 Equal("已回答",Field<TextBlock>(w,"Status").Text);
                 Equal(Visibility.Collapsed,Field<Button>(w,"Sources").Visibility);
                 Equal(Visibility.Collapsed,Field<TextBlock>(w,"Error").Visibility);
@@ -101,7 +101,7 @@ namespace HuaZhi
                 Equal(Visibility.Collapsed,Field<Button>(window,"Sources").Visibility);
                 toggle.IsChecked=false;
                 Field<Button>(window,"Action").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                PumpUntil(()=>Field<TextBox>(window,"Question").IsEnabled);
+                WaitForAnswer(window);
                 Equal(1,feed.Calls);
                 Equal(2,http.Calls);
                 window.Close();

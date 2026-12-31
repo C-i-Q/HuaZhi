@@ -73,7 +73,7 @@ namespace HuaZhi
             {
                 foreach (var reply in new[] { JsonResult("{\"tag_name\":\"v1.2.0\"}"),JsonResult(Metadata(new byte[123])) })
                 {
-                    stub.Reply=()=>stub.Method==HttpMethod.Head ? ReleaseRedirect("v1.3.0") : reply;
+                    stub.Reply=()=>stub.Method==HttpMethod.Head ? ReleaseRedirect("v1.11.0") : reply;
                     Throws<ChatError>(()=>client.CheckAsync(CancellationToken.None).GetAwaiter().GetResult());
                 }
             }
@@ -182,7 +182,7 @@ namespace HuaZhi
                 Equal(true,stub.HasAgent);
                 Equal(new Version(1,10,0),latest.Version);
                 Equal(false,latest.CanInstall);
-                Equal(new Version(1,2,1),ReleaseInfo.Current);
+                Equal(new Version(1,3,0),ReleaseInfo.Current);
             }
         }
 

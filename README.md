@@ -2,22 +2,32 @@
 
 **按 `Alt + Q`，框住看不懂的内容，按回车看解释。** 也可以先输入问题，回答后接着追问。
 
-**[下载划知 · Windows 11 x64](https://github.com/C-i-Q/HuaZhi/releases/download/v1.2.1/HuaZhi-windows-x64-v1.2.1.zip)**　[查看版本说明](https://github.com/C-i-Q/HuaZhi/releases/latest)
+**[下载划知 · Windows 11 x64](https://github.com/C-i-Q/HuaZhi/releases/download/v1.3.0/HuaZhi-windows-x64-v1.3.0.zip)**　[查看版本说明](https://github.com/C-i-Q/HuaZhi/releases/latest)
 
 ![用划知框选打印队列中的 FIFO，查看“先进先出”的解释](docs/preview.png)
 
 ## 第一次使用
 
 1. **打开软件**：解压下载的 ZIP，双击 `HuaZhi.exe`，无需安装。
-2. **连接 AI**：填入你的 AI 服务商提供的 **API 基础地址** 和 **API 密钥**。接口格式一般选 `Chat Completions`，服务商要求 `Responses` 时再切换。
-3. **选择模型**：点 **获取模型**，搜索并选择支持图片和流式回答的模型，点 **保存并启用**。列表为空时可以手填模型 ID。
+2. **连接 AI**：把服务商给的 `Base URL` 填入 **API 基础地址**，按服务商文档选择 `Chat Completions` 或 `Responses`。也可以直接粘贴下表中的完整接口地址，划知会自动选择格式。密钥单独填入 **API 密钥**。
+3. **选择模型**：点 **获取模型**，搜索并选择支持图片和流式回答的模型，点 **保存并启用**。获取时再点一次可以取消，也可以手填模型 ID。
 
-划知需要自备 API，使用费用由服务商决定。可在「快捷键与偏好」中更改快捷键。
+以下域名仅作示例。使用时替换成你的服务商给出的地址，保留原有路径。文档里没有 `/v1` 就不用添加。
+
+| 服务商文档里的完整接口地址 | 对应的基础地址 | 格式 |
+| --- | --- | --- |
+| `https://api.example.com/v1/chat/completions` | `https://api.example.com/v1` | `Chat Completions` |
+| `https://api.example.com/openai/responses` | `https://api.example.com/openai` | `Responses` |
+
+划知需要自备 API，使用费用由服务商决定。原有配置会保留，只改快捷键时，地址、密钥和模型都可以留空。
 
 ## 常用操作
 
 - **托盘图标**：单击打开设置或回到当前问答，双击开始框选，右键打开菜单。
+- **改快捷键**：点设置顶部的键帽，按住 `Ctrl` 或 `Alt`，再按字母、主键盘数字或 `F1`–`F11`，可加 `Shift`。按 `Esc` 取消录入，点 **恢复默认** 换回 `Alt + Q`。保存成功后才生效。若组合已被占用，请换一个。
 - **查词或提问**：回车后先看结论，再看原因或例子。也可以输入“只给答案”或“分步讲解”再回车。按 `Esc` 取消。
+- **继续追问**：回答完成后，点 **详细解释** 或 **举个例子** 会直接发送对应问题，保留输入框里的草稿。生成时可以预写，回答完成后再按回车发送，草稿不会自动提交。
+- **阅读回答**：支持标题、列表、代码块和简单公式的上下标。复杂公式保留原文；**复制回答** 会复制模型返回的原文。
 - **移动窗口**：拖动浮图，提问框和回答窗会跟着移动。
 - **联网查证**：点输入框旁的地球图标开启。回答显示“已联网”时，点 **来源** 查看网页。
 - **更新软件**：启动时自动检查。有新版时，可选 **立即更新** 或 **稍后**。确认后会自动下载安装并重启。点击设置页的版本号可重看更新说明。
@@ -37,7 +47,7 @@
 <details>
 <summary>接口设置与常见问题</summary>
 
-- 基础地址要用 HTTPS，例如 `https://api.example.com/v1`。划知会按所选格式补上 `/chat/completions` 或 `/responses`，无需手动加上这段路径。服务须支持 Bearer 认证。
+- 地址要用 HTTPS，不带账号、查询参数或锚点。划知会按所选格式拼接一次 `/chat/completions` 或 `/responses`，手动切换格式以你的选择为准。服务须支持 Bearer 认证。
 - 地址、模型和密钥保存后会隐藏，留空即可沿用。遇到 401 或 403，请检查密钥和模型权限。
 - **高强度思考**默认关闭。开启后，Chat Completions 使用 `thinking.type=enabled` 和 `reasoning_effort=high`，Responses 使用 `reasoning.effort=high`。若服务不支持，请保持关闭。
 - 启动时优先响应框选和获取模型。更新检查中断或失败时，点设置页的 **重新检查** 即可。更新需要程序所在文件夹可写，请先解压再运行。

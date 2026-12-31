@@ -216,13 +216,13 @@ namespace HuaZhi
                 Equal(null, result);
                 Field<Button>(prompt.View,"Submit").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var followUp = Field<TextBox>(result.View, "Question");
-                PumpUntil(() => followUp.IsEnabled);
+                WaitForAnswer(result.View);
                 Equal(true, http.Request.Contains(custom));
                 Equal(false, http.Request.Contains(Conversation.Intro));
                 Equal(custom, Field<TextBlock>(result.View, "Topic").Text);
                 followUp.Text = "再简短一些";
                 Field<Button>(result.View,"Send").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                PumpUntil(() => followUp.IsEnabled);
+                WaitForAnswer(result.View);
                 Equal(2, http.Request.Split(new[] { custom }, StringSplitOptions.None).Length);
                 Equal(true, http.Request.Contains("再简短一些"));
                 Equal(false, http.Request.Contains(Conversation.Intro));
@@ -326,7 +326,7 @@ namespace HuaZhi
                 Equal("已停止", Field<TextBlock>(window, "Status").Text);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Equal(false, Field<TextBlock>(window, "Status").Text.Contains("停止"));
-                PumpUntil(() => Field<TextBox>(window, "Question").IsEnabled);
+                WaitForAnswer(window);
                 Equal(Visibility.Collapsed, Field<StackPanel>(window,"Reading").Visibility);
                 Equal(Visibility.Collapsed, Field<TextBlock>(window,"Error").Visibility);
                 Equal(2, http.Calls);
@@ -413,7 +413,7 @@ namespace HuaZhi
             var root = Layout(window, window.Width, double.PositiveInfinity);
             Equal(null, window.FindName("Privacy"));
             Equal(true, root.ActualHeight < 550);
-            Field<TextBox>(window, "Shortcut").Text = "Ctrl+Shift+Q";
+            RecordKeys(window,System.Windows.Input.Key.LeftCtrl,System.Windows.Input.Key.RightShift,System.Windows.Input.Key.Q);
             Equal(3, keys.Children.OfType<Border>().Count());
             Field<TextBox>(window, "Address").Text = "https://new-api.invalid/v1";
             Equal(true, Field<CheckBox>(window, "Think").IsEnabled);
@@ -436,7 +436,7 @@ namespace HuaZhi
                 answer.Begin(new Bitmap(40, 50));
                 var next = Field<Button>(window, "Reselect");
                 Equal(Visibility.Collapsed, next.Visibility);
-                PumpUntil(() => Field<TextBox>(window, "Question").IsEnabled);
+                WaitForAnswer(window);
                 Equal(Visibility.Visible, next.Visibility);
                 next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Equal(true, requested);
@@ -454,14 +454,14 @@ namespace HuaZhi
                 var send = Field<Button>(window, "Send");
                 var question = Field<TextBox>(window, "Question");
                 answer.Begin(new Bitmap(48, 28));
-                PumpUntil(() => question.IsEnabled);
+                WaitForAnswer(window);
                 var doc = Field<RichTextBox>(window, "Output").Document;
                 Equal(false,Field<TextBlock>(window,"Status").Text.Contains("demo-vision"));
                 Equal(true, new TextRange(doc.ContentStart, doc.ContentEnd).Text.Contains("FIFO 指先进先出。"));
                 question.Text = "能给个例子吗？";
                 Equal(true, send.IsEnabled);
                 send.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                PumpUntil(() => question.IsEnabled);
+                WaitForAnswer(window);
                 Equal(2, http.Calls);
                 Equal(true, http.Request.Contains("能给个例子吗？"));
                 window.Close();
@@ -487,8 +487,22 @@ namespace HuaZhi
             initial.ShowUpdate(new UpdatePackage(ReleaseInfo.Current),"");
             Window settings = initial.View;
             var setup = SaveView(settings, dir, "settings", (int)settings.Width, double.PositiveInfinity);
+            StartRecording(settings);
+            ShortcutKey(settings,System.Windows.Input.Key.LeftCtrl);
+            SaveView(settings,dir,"recording",464,double.PositiveInfinity);
+            ShortcutKey(settings,System.Windows.Input.Key.LeftShift);
+            ShortcutKey(settings,System.Windows.Input.Key.K);
+            SaveView(settings,dir,"shortcut-three",320,370);
+            RecordKeys(settings,System.Windows.Input.Key.LeftCtrl,System.Windows.Input.Key.LeftAlt,System.Windows.Input.Key.LeftShift,System.Windows.Input.Key.F11);
+            SaveView(settings,dir,"shortcut-four",320,370);
+            SaveView(settings,dir,"shortcut",464,double.PositiveInfinity);
+            Click(settings,"ResetShortcut");
             Field<Expander>(settings, "Advanced").IsExpanded = true;
             SaveView(settings, dir, "advanced", (int)settings.Width, double.PositiveInfinity);
+            Field<Expander>(settings,"Advanced").IsExpanded = false;
+            Field<TextBox>(settings,"Address").Text="https://api.example.com/v1/responses";
+            SaveView(settings,dir,"api-address",464,double.PositiveInfinity);
+            SaveView(settings,dir,"api-address-small",320,430);
             settings.Close();
             var notes = new WhatsNewWindow().View;
             SaveView(notes,dir,"whats-new",(int)notes.Width,double.PositiveInfinity);
@@ -514,7 +528,7 @@ namespace HuaZhi
             {
                 var result = new AnswerWindow(Config(), chat, () => {}, null, true);
                 result.Begin(new Bitmap(48, 28));
-                PumpUntil(() => Field<TextBox>(result.View, "Question").IsEnabled);
+                WaitForAnswer(result.View);
                 AnswerText.Render(Field<RichTextBox>(result.View, "Output").Document, Example);
                 var response = SaveView(result.View, dir, "answer", (int)result.View.Width, result.View.Height);
                 var pair = new Media.DrawingVisual();
@@ -538,6 +552,12 @@ namespace HuaZhi
                 var image = new RenderTargetBitmap(2032, (int)(height * 2), 192, 192, Media.PixelFormats.Pbgra32);
                 image.Render(pair);
                 SavePng(image, Path.Combine(dir, "preview.png"));
+                AnswerText.Render(Field<RichTextBox>(result.View,"Output").Document,
+                    "### 先入队的任务先打印\n1. 把报告和申请表依次加入队列 `jobs`，队首就是报告。\n" +
+                    "2. `pop(0)` 取出队首，剩下申请表。\n```python\njobs = ['报告', '申请表']\nif jobs:\n    print(jobs.pop(0))\n```\n" +
+                    "若第 $i$ 份文件有 $n_i$ 页，总页数为 $n_1 + n_2 = 10 + 1 = 11$。");
+                SaveView(result.View,dir,"answer-structured",464,522);
+                SaveView(result.View,dir,"answer-structured-small",338,410);
                 result.View.Close();
             }
             var http = new EndpointStub { Reply = n => n == 1 ? Chunks("<search>Python release</search>") :
@@ -546,8 +566,9 @@ namespace HuaZhi
             {
                 var webResult = new AnswerWindow(Config(), chat, () => {}, null, true);
                 webResult.Begin(new Bitmap(60, 30), "Python 在哪里下载？");
-                PumpUntil(() => Field<TextBox>(webResult.View, "Question").IsEnabled);
+                WaitForAnswer(webResult.View);
                 SaveView(webResult.View,dir,"web",(int)webResult.View.Width,webResult.View.Height);
+                SaveView(webResult.View,dir,"web-small",338,333);
                 webResult.View.Close();
             }
         }

@@ -44,7 +44,7 @@ namespace HuaZhi
         readonly RichTextBox output;
         readonly TextBox question;
         readonly TextBlock status, waiting;
-        readonly Button copy, action, send, reselect, sources;
+        readonly Button copy, action, send, reselect, sources, detailed, example;
         readonly CheckBox web;
         readonly FrameworkElement reading;
         readonly StringBuilder response = new StringBuilder();
@@ -64,6 +64,9 @@ namespace HuaZhi
             sources = ButtonNamed("Sources");
             sources.Click += delegate { if (sources.ContextMenu != null) sources.ContextMenu.IsOpen = true; };
             status = Get<TextBlock>("Status");
+            Get<DockPanel>("DragBar").SizeChanged += (s,e) => {
+                if (e.WidthChanged) Get<TextBlock>("Brand").Visibility = e.NewSize.Width < 151 ? Visibility.Collapsed : Visibility.Visible;
+            };
             waiting = Get<TextBlock>("Waiting");
             reading = Get<FrameworkElement>("Reading");
             copy = ButtonNamed("Copy");
@@ -72,6 +75,15 @@ namespace HuaZhi
             reselect.ToolTip = "结束对话，重新框选 (" + settings.Hotkey + ")";
             reselect.Click += delegate { View.Close(); if (selectAgain != null) selectAgain(); };
             send = ButtonNamed("Send");
+            detailed = ButtonNamed("Detailed");
+            example = ButtonNamed("Example");
+            detailed.Click += delegate { Ask("请结合原选区详细解释刚才的回答。分步说明关键依据和中间过程，着重讲清容易卡住的地方。", "详细解释"); };
+            example.Click += delegate { Ask("请围绕刚才的回答举一个具体的例子。把例子里的每一步和选区中的关键点对应起来，说明最后的结果。", "举个例子"); };
+            Get<DockPanel>("Tools").SizeChanged += (s,e) => {
+                if (!e.WidthChanged) return;
+                Get<TextBlock>("CopyText").Visibility = Get<TextBlock>("ReselectText").Visibility =
+                    e.NewSize.Width < 394 ? Visibility.Collapsed : Visibility.Visible;
+            };
             copy.IsEnabled = false;
             Button pin = ButtonNamed("Pin");
             pin.Click += delegate {
@@ -92,7 +104,12 @@ namespace HuaZhi
                 question.Clear();
             };
             copy.Click += delegate {
-                try { Clipboard.SetText(response.ToString()); Get<TextBlock>("CopyText").Text = "已复制"; }
+                try {
+                    Clipboard.SetText(response.ToString());
+                    Get<TextBlock>("CopyText").Text = "已复制";
+                    Get<TextBlock>("CopyIcon").Text = "\uE73E";
+                    copy.ToolTip = "已复制";
+                }
                 catch (Exception) { Error("剪贴板正忙，请再试一次。"); }
             };
             action.Click += delegate {
@@ -102,7 +119,7 @@ namespace HuaZhi
             send.Click += delegate { Ask(); };
             question.TextChanged += delegate { RefreshInput(); };
             question.KeyDown += delegate(object sender, KeyEventArgs e) {
-                if (e.Key == Key.Enter) { e.Handled = true; Ask(); }
+                if (e.Key == Key.Enter) { e.Handled = true; if (!e.IsRepeat) Ask(); }
             };
         }
 
@@ -115,22 +132,27 @@ namespace HuaZhi
 
         void RefreshInput()
         {
-            send.IsEnabled = question.IsEnabled && !string.IsNullOrWhiteSpace(question.Text);
-            Get<TextBlock>("Placeholder").Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            send.IsEnabled = !owner.Busy && conversation != null && conversation.HasAnswer && !string.IsNullOrWhiteSpace(question.Text);
+            var hint = Get<TextBlock>("Placeholder");
+            hint.Text = owner.Busy ? "可先写下追问…" : "继续追问…";
+            hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void Ask()
+        void Ask(string preset = null, string title = null)
         {
-            if (!send.IsEnabled || owner.Busy || conversation == null || !conversation.HasAnswer) return;
-            pending = question.Text.Trim();
-            question.Clear();
-            ShowQuestion();
+            if (owner.Busy || conversation == null || !conversation.HasAnswer) return;
+            if (preset == null ? !send.IsEnabled : detailed.Visibility != Visibility.Visible) return;
+            pending = preset ?? question.Text.Trim();
+            if (preset == null) question.Clear();
+            ShowQuestion(title);
             Run(null);
         }
 
-        void ShowQuestion()
+        void ShowQuestion(string title = null)
         {
-            Get<TextBlock>("Topic").Text = pending;
+            var topic = Get<TextBlock>("Topic");
+            topic.Text = title ?? pending;
+            topic.ToolTip = pending;
             Get<FrameworkElement>("TopicBox").Visibility = Visibility.Visible;
         }
 
@@ -183,11 +205,16 @@ namespace HuaZhi
             status.Text = settings.Thinking ? "正在思考…" : "正在解读…";
             waiting.Text = context != null && context.HasAnswer ? "正在回答追问…" : "正在读图…";
             reading.Visibility = Visibility.Visible;
+            detailed.Visibility = example.Visibility = Visibility.Collapsed;
             reselect.Visibility = Visibility.Collapsed;
             action.Content = "停止";
             action.Visibility = Visibility.Visible;
-            copy.IsEnabled = question.IsEnabled = false;
+            copy.IsEnabled = false;
+            question.IsEnabled = true;
+            if (View.IsActive && !question.IsKeyboardFocused) question.Focus();
             Get<TextBlock>("CopyText").Text = "复制回答";
+            Get<TextBlock>("CopyIcon").Text = "\uE8C8";
+            copy.ToolTip = "复制回答";
             response.Clear();
             output.Document.Blocks.Clear();
             RefreshInput();
@@ -248,9 +275,10 @@ namespace HuaZhi
             action.Content = "重试";
             action.Visibility = success || conversation == null ? Visibility.Collapsed : Visibility.Visible;
             if (response.Length > 0) AnswerText.Render(output.Document, response.ToString());
+            detailed.Visibility = example.Visibility = success ? Visibility.Visible : Visibility.Collapsed;
             question.IsEnabled = conversation != null && conversation.HasAnswer;
             RefreshInput();
-            if (question.IsEnabled && View.IsActive && output.Selection.IsEmpty) question.Focus();
+            if (question.IsEnabled && !question.IsKeyboardFocused && View.IsActive && output.Selection.IsEmpty) question.Focus();
             Error(error);
         }
     }
