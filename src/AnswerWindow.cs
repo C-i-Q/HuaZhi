@@ -76,7 +76,7 @@ namespace HuaZhi
             sources.Click += delegate { if (sources.ContextMenu != null) sources.ContextMenu.IsOpen = true; };
             status = Get<TextBlock>("Status");
             Get<DockPanel>("DragBar").SizeChanged += (s,e) => {
-                if (e.WidthChanged) Get<TextBlock>("Brand").Visibility = e.NewSize.Width < 151 ? Visibility.Collapsed : Visibility.Visible;
+                if (e.WidthChanged) FitHeader(e.NewSize.Width);
             };
             waiting = Get<TextBlock>("Waiting");
             reading = Get<FrameworkElement>("Reading");
@@ -189,6 +189,21 @@ namespace HuaZhi
             hint.Text = draftQuote!=null ? "针对引用内容提问…" : owner.Busy ? "可先写下追问…" :
                 action.Visibility==Visibility.Visible ? "换个问题，或点重试…" : "继续追问…";
             hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void SetStatus(string text)
+        {
+            status.Text = text;
+            FitHeader(Get<DockPanel>("DragBar").ActualWidth);
+        }
+
+        void FitHeader(double width)
+        {
+            // The source and jump buttons can both appear when a short work area forces
+            // the window below its normal minimum width. Preserve the status first.
+            double spare = width - (30 + status.Text.Length * status.FontSize);
+            Get<ContentControl>("BrandMark").Visibility = spare>=36 ? Visibility.Visible : Visibility.Collapsed;
+            Get<TextBlock>("Brand").Visibility = spare>=81 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void FitTools(double width)
@@ -326,7 +341,7 @@ namespace HuaZhi
             var source = conversation;
             string prompt = pending;
             Get<Border>("StatusBadge").Tag = null;
-            status.Text = settings.Thinking ? "正在思考…" : "正在解读…";
+            SetStatus(settings.Thinking ? "正在思考…" : "正在解读…");
             waiting.Text = heading == null ? "正在读图…" : "正在回答…";
             reading.Visibility = heading == null ? Visibility.Visible : Visibility.Collapsed;
             detailed.Visibility = example.Visibility = attach.Visibility = Visibility.Collapsed;
@@ -344,7 +359,7 @@ namespace HuaZhi
             Dispatcher ui = View.Dispatcher;
             var stream = delivery = new AnswerStream(ui,Append);
             var turn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
-                if (owner.Current(attempt)) status.Text = waiting.Text = phase;
+                if (owner.Current(attempt)) { waiting.Text=phase; SetStatus(phase); }
             }),quote==null ? null : quickRequest ? "" : heading);
             Task.Run(async delegate {
                 string answer = null, error = "";
@@ -397,7 +412,7 @@ namespace HuaZhi
             if (response.Length == 0)
             {
                 reading.Visibility = Visibility.Collapsed;
-                status.Text = "正在回答…";
+                SetStatus("正在回答…");
                 copy.IsEnabled = true;
             }
             if (copied) ResetCopy();
@@ -409,7 +424,7 @@ namespace HuaZhi
         {
             web.IsEnabled = true;
             Get<Border>("StatusBadge").Tag = success ? "Ready" : stopped ? "Stopped" : "Error";
-            status.Text = label;
+            SetStatus(label);
             waiting.Text = HasImage ? "已保留选区，可重试或换个问题。" : "请按 " + settings.Hotkey + " 重新框选。";
             reading.Visibility = response.Length == 0 && heading == null ? Visibility.Visible : Visibility.Collapsed;
             reselect.Visibility = Visibility.Visible;

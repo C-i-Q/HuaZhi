@@ -63,7 +63,7 @@
                 </Button>
                 <Button x:Name="Sources" DockPanel.Dock="Right" Visibility="Collapsed" Foreground="{StaticResource Green}" BorderBrush="#BBDFD2" Padding="8,3" FontSize="12" MinHeight="25" VerticalAlignment="Center" Margin="0,0,4,0" AutomationProperties.Name="查看网页来源"/>
                 <DockPanel x:Name="DragBar" Background="Transparent" Cursor="SizeAll" ToolTip="拖动回答窗和浮图">
-                    <ContentControl Content="" ContentTemplate="{StaticResource Logo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ContentControl x:Name="BrandMark" Content="" ContentTemplate="{StaticResource Logo}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock x:Name="Brand" FontWeight="SemiBold" FontSize="17" Text="划知" VerticalAlignment="Center" Margin="0,0,9,1"/>
                     <Border x:Name="StatusBadge" Style="{StaticResource StatusStyle}">
                         <DockPanel>

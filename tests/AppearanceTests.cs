@@ -177,6 +177,35 @@ namespace HuaZhi
             }
         }
 
+        static void TestNarrowHeaderKeepsStatusReadableWhenSourcesAndJumpAreVisible()
+        {
+            var http=new EndpointStub { Reply=n=>n==1 ? Chunks("<search>Python release</search>") : Chunks(string.Concat(Enumerable.Repeat("Python 版本信息。\n",15))) };
+            using (var chat=new Chat(http,new FeedStub()))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{},null,true);
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(41,24));
+                    WaitForAnswer(w);
+                    foreach (int width in new[]{320,338,464,320})
+                    {
+                        Layout(w,width,298);
+                        w.Dispatcher.Invoke(delegate{},DispatcherPriority.ApplicationIdle);
+                        Layout(w,width,298);
+                        Equal(Visibility.Visible,Field<Button>(w,"Latest").Visibility);
+                        Equal(Visibility.Visible,Field<Button>(w,"Sources").Visibility);
+                        var label=Field<TextBlock>(w,"Status");
+                        var full=new TextBlock { Text=label.Text, FontSize=label.FontSize, FontFamily=label.FontFamily };
+                        full.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+                        Equal(true,label.ActualWidth+1>=full.DesiredSize.Width);
+                        if (width==464) Equal(Visibility.Visible,Field<TextBlock>(w,"Brand").Visibility);
+                    }
+                }
+                finally { w.Close(); }
+            }
+        }
+
         static void TestCompactReaderHasRoomForSourcesRetryAndQuoteAtCommonScales()
         {
             foreach (double scale in new[]{1.0,1.25,1.5,1.75,2.0})
