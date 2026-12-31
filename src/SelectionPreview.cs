@@ -148,7 +148,6 @@ namespace HuaZhi
                 uint dpi, dpiY;
                 double scale = GetDpiForMonitor(MonitorFromPoint(center,2),0,out dpi,out dpiY)==0 ? dpi / 96.0 : 1.0;
                 panel.Size = fitPanel(work,actual,scale);
-                lastWork = work;
             }
             var linked = RegionMath.Follow(Bounds, next, panel, work);
             // Submit both moves in a single update. Leave keyboard focus and Z order intact.
@@ -158,9 +157,12 @@ namespace HuaZhi
             IntPtr batch = BeginDeferWindowPos(2);
             if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
             if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
-            if (batch != IntPtr.Zero && EndDeferWindowPos(batch)) return;
-            SetWindowPos(Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
-            SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
+            if (batch == IntPtr.Zero || !EndDeferWindowPos(batch))
+            {
+                SetWindowPos(Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
+                if (!SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags)) return;
+            }
+            lastWork = work;
         }
 
         protected override void OnMouseUp(MouseEventArgs e)

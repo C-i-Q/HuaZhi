@@ -67,6 +67,17 @@ namespace HuaZhi
                         Equal(minHeight,panel.View.MinHeight);
                         Equal(true,input.IsKeyboardFocused);
                         DragPicture(panel.Preview,panel.View,8,6);
+                        if (panel==answer)
+                        {
+                            move.Invoke(panel.Preview,new object[]{next,narrow});
+                            panel.View.Width=392;
+                            panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                            var manual=WindowBounds(panel.View).Size;
+                            Equal(true,manual.Width<narrow.Width);
+                            move.Invoke(panel.Preview,new object[]{next,work});
+                            panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                            Equal(manual,WindowBounds(panel.View).Size);
+                        }
                     }
                 }
                 finally
