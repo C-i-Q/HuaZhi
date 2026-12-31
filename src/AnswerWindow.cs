@@ -50,6 +50,7 @@ namespace HuaZhi
         readonly CheckBox web;
         readonly FrameworkElement reading;
         readonly StringBuilder response = new StringBuilder();
+        AnswerStream delivery;
         Conversation conversation;
         string pending = Conversation.Intro;
         string heading;
@@ -106,6 +107,7 @@ namespace HuaZhi
             };
             ButtonNamed("Settings").Click += delegate { View.Close(); openSettings(); };
             View.Closed += delegate {
+                CloseStream(false);
                 owner.Stop();
                 ClearSources();
                 conversation = null;
@@ -128,7 +130,7 @@ namespace HuaZhi
                 catch (Exception) { Error("剪贴板正忙，请再试一次。"); }
             };
             action.Click += delegate {
-                if (owner.Busy) { owner.Stop(); End("已停止", "", false); }
+                if (owner.Busy) { CloseStream(true); owner.Stop(); End("已停止", "", false); }
                 else if (conversation != null) Run(null);
             };
             send.Click += delegate { Ask(); };
@@ -233,11 +235,20 @@ namespace HuaZhi
             sources.Visibility = Visibility.Visible;
         }
 
-        // Keep token delivery and completion in FIFO order on the same Dispatcher priority.
+        void CloseStream(bool keepText)
+        {
+            if (delivery == null) return;
+            delivery.Close(keepText);
+            delivery = null;
+        }
+
+        // Context, search phases and completion keep their FIFO order. Completion explicitly
+        // drains the text buffer because its timer runs below paint and input priority.
         static void Post(Dispatcher ui, Action callback) { ui.BeginInvoke(callback); }
 
         void Run(Bitmap cut)
         {
+            CloseStream(false);
             var attempt = owner.Start();
             var token = attempt.Token;
             var previousSources = sources.ContextMenu;
@@ -261,6 +272,7 @@ namespace HuaZhi
             RefreshInput();
             Error("");
             Dispatcher ui = View.Dispatcher;
+            var stream = delivery = new AnswerStream(ui,Append);
             var turn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
                 if (owner.Current(attempt)) status.Text = waiting.Text = phase;
             }),quote != null);
@@ -274,9 +286,7 @@ namespace HuaZhi
                         Post(ui, () => { if (owner.Current(attempt)) conversation = context; });
                     }
                     token.ThrowIfCancellationRequested();
-                    answer = await chat.SendAsync(settings, context, prompt, part => {
-                        Post(ui, () => { if (owner.Current(attempt)) Append(part); });
-                    }, token, turn).ConfigureAwait(false);
+                    answer = await chat.SendAsync(settings,context,prompt,stream.Write,token,turn).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { }
                 catch (ChatError e) { error = e.Message; }
@@ -287,6 +297,7 @@ namespace HuaZhi
                         using (attempt)
                         {
                             if (!owner.Finish(attempt)) return;
+                            CloseStream(true);
                             if (answer != null) context.Remember(prompt, answer);
                             bool searched = answer != null && turn.Sources.Count > 0;
                             if (searched) ShowSources(turn);
@@ -307,12 +318,15 @@ namespace HuaZhi
 
         void Append(string part)
         {
-            reading.Visibility = Visibility.Collapsed;
-            status.Text = "正在回答…";
+            if (response.Length == 0)
+            {
+                reading.Visibility = Visibility.Collapsed;
+                status.Text = "正在回答…";
+                copy.IsEnabled = true;
+            }
             if (copied) ResetCopy();
             response.Append(part);
             transcript.Append(part);
-            copy.IsEnabled = true;
         }
 
         void End(string label, string error, bool success)

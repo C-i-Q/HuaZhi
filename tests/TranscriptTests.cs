@@ -250,23 +250,44 @@ namespace HuaZhi
             }
         }
 
-        // A real SSE reader gets one complete frame, then waits for an explicit release.
+        // Let the real SSE reader reach each boundary before releasing the next group of frames.
         sealed class PausedAnswerStream : MemoryStream
         {
-            readonly int split;
-            readonly TaskCompletionSource<bool> next=new TaskCompletionSource<bool>();
-            public PausedAnswerStream(string first,string last) : base(Encoding.UTF8.GetBytes(first+last))
+            readonly int[] ends;
+            readonly TaskCompletionSource<bool>[] waiting, next;
+            int stage;
+            public PausedAnswerStream(params string[] parts) : base(Encoding.UTF8.GetBytes(string.Concat(parts)))
             {
-                split=Encoding.UTF8.GetByteCount(first);
+                ends=new int[parts.Length-1];
+                waiting=new TaskCompletionSource<bool>[ends.Length];
+                next=new TaskCompletionSource<bool>[ends.Length];
+                int total=0;
+                for (int i=0;i<ends.Length;i++)
+                {
+                    total+=Encoding.UTF8.GetByteCount(parts[i]);
+                    ends[i]=total;
+                    waiting[i]=new TaskCompletionSource<bool>();
+                    next[i]=new TaskCompletionSource<bool>();
+                }
             }
-            public void Resume() { next.TrySetResult(true); }
+            public void WaitForPause(int index=0) { Equal(true,waiting[index].Task.Wait(5000)); }
+            public void Resume(int index=0) { next[index].TrySetResult(true); }
             public override async Task<int> ReadAsync(byte[] buffer,int offset,int count,CancellationToken token)
             {
-                if (Position < split) count=Math.Min(count,split-(int)Position);
-                else await next.Task.ConfigureAwait(false);
+                while (stage<ends.Length && Position==ends[stage])
+                {
+                    waiting[stage].TrySetResult(true);
+                    await next[stage].Task.ConfigureAwait(false);
+                    stage++;
+                }
+                if (stage<ends.Length) count=Math.Min(count,ends[stage]-(int)Position);
                 return Read(buffer,offset,count);
             }
-            protected override void Dispose(bool disposing) { if (disposing) Resume(); base.Dispose(disposing); }
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) foreach (var gate in next) gate.TrySetResult(true);
+                base.Dispose(disposing);
+            }
         }
 
         static void TestFinishingAStreamKeepsSelectedTextUntilTheReaderLetsGo()
