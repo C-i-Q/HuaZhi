@@ -259,6 +259,7 @@ namespace HuaZhi
             linkedPanel();
             transcript();
             transcriptSources();
+            transcriptScrolling();
             bool customChecked = false;
             foreach (int key in new[] { 27, 13, 13 })
             {

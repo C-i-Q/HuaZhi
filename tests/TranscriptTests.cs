@@ -317,6 +317,39 @@ namespace HuaZhi
             }
         }
 
+        static void TestReadingEarlierWordsDoesNotBlockFormattingTheNewAnswer()
+        {
+            using (var stream=new PausedAnswerStream(ResponseDelta("**现在打印**"),ResponseDelta(" `jobs[0]`。")+ResponseEnd))
+            {
+                var http=new EndpointStub { Reply=n=>n==1 ? StreamResult(ResponseDelta("旧轮的文字。")+ResponseEnd) :
+                    new HttpResponseMessage(HttpStatusCode.OK) { Content=new StreamContent(stream) } };
+                using (var chat=new Chat(http))
+                {
+                    string copied=null;
+                    var panel=new AnswerWindow(Responses(),chat,()=>{},copyText:text=>copied=text);
+                    var w=panel.View;
+                    try
+                    {
+                        panel.Begin(new Bitmap(30,30));
+                        WaitForAnswer(w);
+                        Click(w,"Detailed");
+                        PumpUntil(()=>TranscriptText(w).Contains("现在打印"));
+                        SelectWords(w,"旧轮");
+                        Click(w,"Copy");
+                        Equal("**现在打印**",copied);
+                        stream.Resume();
+                        WaitForAnswer(w);
+                        Equal("旧轮",Field<RichTextBox>(w,"Output").Selection.Text);
+                        Equal(true,TranscriptText(w).Contains("现在打印 jobs[0]。"));
+                        Equal("复制回答",Field<TextBlock>(w,"CopyText").Text);
+                        Click(w,"Copy");
+                        Equal("**现在打印** `jobs[0]`。",copied);
+                    }
+                    finally { w.Close(); }
+                }
+            }
+        }
+
         static void TestPriorSourcesRemainAttachedToTheirOwnAnswer()
         {
             var http=new EndpointStub { Reply=n=>n==1 ? Chunks("<search>Python release</search>") :
@@ -393,6 +426,38 @@ namespace HuaZhi
                     string literal=prompt.Substring(prompt.IndexOf('\n')+1);
                     Equal(@"$x^2$ 和 $\sqrt{y}$",new JavaScriptSerializer().Deserialize<string>(literal));
                     Equal(false,TranscriptText(w).Contains(@"\sqrt"));
+                }
+                finally { w.Close(); }
+            }
+        }
+
+        static void TestQuoteHeadingShowsCodeLiterallyAndDoesNotSplitMath()
+        {
+            const string formula = @"\frac{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8}{8}";
+            const string code = "print('$x^2$ **literal**')";
+            var http=new EndpointStub { Reply=n=>Chunks(n==1 ? "```py\n"+code+"\n```\n$"+formula+"$" : "已说明。") };
+            using (var chat=new Chat(http))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(48,24));
+                    WaitForAnswer(w);
+                    var output=Field<RichTextBox>(w,"Output");
+                    SelectWords(w,code);
+                    Click(w,"Detailed");
+                    WaitForAnswer(w);
+                    var heading=((Section)output.Document.Blocks.LastBlock).Blocks.FirstBlock;
+                    Equal(true,AnswerRangeText(heading).Contains(code));
+                    var math=TopMathSpans(output.Document.Blocks.FirstBlock)[0];
+                    output.Selection.Select(math.ContentStart,math.ContentEnd);
+                    Click(w,"Example");
+                    WaitForAnswer(w);
+                    heading=((Section)output.Document.Blocks.LastBlock).Blocks.FirstBlock;
+                    Equal(false,AnswerRangeText(heading).Contains("\\frac") || AnswerRangeText(heading).Contains("$"));
+                    Equal(formula,TopMathSpans(heading)[0].Tag);
+                    Equal(true,LastUserQuestion(http.Request).Contains("a_8"));
                 }
                 finally { w.Close(); }
             }
@@ -544,6 +609,44 @@ namespace HuaZhi
                     Console.WriteLine("Transcript: previous source menu reachable and released with window.");
                 }
                 finally { if (w.IsVisible) w.Close(); }
+            }
+        }
+
+        static void transcriptScrolling()
+        {
+            string lines=string.Concat(System.Linq.Enumerable.Repeat("打印队列\n",16));
+            using (var chat=new Chat(new EndpointStub()))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                var output=Field<RichTextBox>(w,"Output");
+                try
+                {
+                    panel.ShowNear(new Rectangle(20,20,80,50));
+                    var transcript=(AnswerTranscript)typeof(AnswerWindow).GetField("transcript",
+                        System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(panel);
+                    transcript.Begin(null,null,null);
+                    transcript.Append(lines);
+                    transcript.Finish(lines,true);
+                    PumpUntil(()=>output.ExtentHeight>output.ViewportHeight+200);
+                    transcript.Begin("详细解释",null,null);
+                    transcript.Append(lines);
+                    PumpUntil(()=>output.VerticalOffset>100);
+                    output.ScrollToEnd();
+                    PumpUntil(()=>output.ExtentHeight-output.VerticalOffset-output.ViewportHeight<2);
+                    transcript.Append(lines);
+                    w.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    Equal(true,output.ExtentHeight-output.VerticalOffset-output.ViewportHeight<2);
+                    // Scrolling up and receiving a new chunk can occur during the same layout pass.
+                    output.ScrollToHome();
+                    transcript.Append(lines);
+                    w.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    transcript.Append(lines);
+                    w.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    Equal(true,output.VerticalOffset<1);
+                    Console.WriteLine("Transcript: scroll to end follows new text; scroll up during a layout change stays put.");
+                }
+                finally { w.Close(); }
             }
         }
     }

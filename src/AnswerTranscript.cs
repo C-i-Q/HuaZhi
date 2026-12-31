@@ -1,5 +1,4 @@
 using System;
-using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -37,12 +36,12 @@ namespace HuaZhi
             };
             view.SelectionChanged += delegate {
                 if (!view.Selection.IsEmpty) follow = Follow.None;
-                else if (deferred != null)
+                if (deferred != null && !SelectingBody())
                     view.Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(FormatWhenReady));
             };
         }
 
-        public void Begin(string heading, ContextMenu previousSources, bool quoted)
+        public void Begin(string heading, ContextMenu previousSources, AnswerQuote quote)
         {
             ClearSelection();
             FormatWhenReady();
@@ -53,7 +52,7 @@ namespace HuaZhi
                 if (current != null && !completed) view.Document.Blocks.Remove(current);
                 else if (previousSources != null) KeepSources(previousSources);
 
-                bool hasHistory = view.Document.Blocks.Count != 0;
+                bool hasHistory = view.Document.Blocks.FirstBlock != null;
                 current = new Section();
                 if (!string.IsNullOrEmpty(heading))
                 {
@@ -62,8 +61,8 @@ namespace HuaZhi
                         BorderThickness=new Thickness(3,0,0,0), BorderBrush=new SolidColorBrush(Color.FromRgb(139,210,192)),
                         Margin=new Thickness(0,hasHistory ? 12 : 0,0,10), Padding=new Thickness(9,1,0,1)
                     };
-                    if (quoted && heading.IndexOf('$')>=0) AnswerText.AddInlines(title.Inlines,heading,title.FontSize);
-                    else title.Inlines.Add(new Run(heading));
+                    title.Inlines.Add(new Run(heading));
+                    if (quote != null) quote.AddCaption(title);
                     current.Blocks.Add(title);
                 }
                 stream = new Run();
@@ -103,9 +102,14 @@ namespace HuaZhi
             FormatWhenReady();
         }
 
+        bool SelectingBody()
+        {
+            return !view.Selection.IsEmpty && view.Selection.End.CompareTo(body.ContentStart)>0;
+        }
+
         void FormatWhenReady()
         {
-            if (deferred == null || !view.Selection.IsEmpty) return;
+            if (deferred == null || SelectingBody()) return;
             var text = deferred;
             deferred = null;
             using (view.DeclareChangeBlock())
@@ -121,41 +125,26 @@ namespace HuaZhi
             if (!view.Selection.IsEmpty) view.Selection.Select(view.Selection.End,view.Selection.End);
         }
 
-        // Plain text loses the difference between n_i^2 and ni2. Restore source notation only
-        // for a formula that is completely selected, without expanding a partial selection.
-        public string SelectedText(int limit)
-        {
-            var selection = view.Selection;
-            string plain = selection.Text.Trim();
-            if (plain.Length == 0 || plain.Length > limit) return plain;
-            StringBuilder result = null;
-            TextPointer cursor = selection.Start;
-            for (var p = cursor; p != null && p.CompareTo(selection.End) < 0; p = p.GetNextContextPosition(LogicalDirection.Forward))
-            {
-                if (p.GetPointerContext(LogicalDirection.Forward) != TextPointerContext.Text) continue;
-                var element = p.Parent as Inline;
-                while (element != null && !(element is Span && element.Tag is string)) element = element.Parent as Inline;
-                if (element == null) continue;
-                if (selection.Start.CompareTo(element.ContentStart) > 0 &&
-                    new TextRange(element.ContentStart,selection.Start).Text.Length != 0) continue;
-                if (selection.End.CompareTo(element.ContentEnd) < 0 &&
-                    new TextRange(selection.End,element.ContentEnd).Text.Length != 0) continue;
-                if (result == null) result = new StringBuilder();
-                if (cursor.CompareTo(element.ContentStart) < 0) result.Append(new TextRange(cursor,element.ContentStart).Text);
-                result.Append('$').Append((string)element.Tag).Append('$');
-                cursor = p = element.ContentEnd;
-            }
-            if (result == null) return plain;
-            if (cursor.CompareTo(selection.End) < 0) result.Append(new TextRange(cursor,selection.End).Text);
-            return result.ToString().Trim();
-        }
-
         void OnScroll(object sender, ScrollChangedEventArgs e)
         {
             double remaining = e.ExtentHeight - e.ViewportHeight - e.VerticalOffset;
-            if (e.VerticalChange < -0.5 && Math.Abs(e.ExtentHeightChange) < 0.5) follow = Follow.None;
-            else if (follow == Follow.None && remaining < 2 && e.VerticalChange > 0 && view.Selection.IsEmpty) follow = Follow.End;
+            if (e.VerticalChange < -0.5 && remaining > 1) follow = Follow.None;
+            else if (remaining < 2 && e.VerticalChange > 0 && view.Selection.IsEmpty)
+            {
+                // A manual scroll past the heading opts into following the tail. Automatic placement
+                // that still leaves the heading visible should stop at the start of a long answer.
+                if (follow != Follow.Question || QuestionTop() < -1) follow = Follow.End;
+            }
             latest.Visibility = remaining > 26 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        double QuestionTop()
+        {
+            if (current == null) return 0;
+            var start = current.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
+            if (start == null) return 0;
+            var rect = start.GetCharacterRect(LogicalDirection.Forward);
+            return rect.IsEmpty ? 0 : rect.Top;
         }
 
         // At most one scroll request per layout pass, never one per streamed character.
@@ -169,10 +158,8 @@ namespace HuaZhi
                 if (follow == Follow.End) { view.ScrollToEnd(); return; }
                 // Move just far enough to reveal the next turn. Once it fills the viewport,
                 // keep its opening lines in place so the conclusion stays readable.
-                var start = current.ContentStart.GetInsertionPosition(LogicalDirection.Forward);
-                var rect = start.GetCharacterRect(LogicalDirection.Forward);
-                if (rect.IsEmpty) return;
-                if (rect.Top > 5) view.ScrollToVerticalOffset(view.VerticalOffset + rect.Top - 4);
+                double top = QuestionTop();
+                if (top > 5) view.ScrollToVerticalOffset(view.VerticalOffset + top - 4);
                 else follow = Follow.None;
             }));
         }

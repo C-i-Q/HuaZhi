@@ -266,7 +266,7 @@ namespace HuaZhi
             return ends;
         }
 
-        internal static void AddInlines(InlineCollection inlines, string text, double fontSize)
+        static void AddInlines(InlineCollection inlines, string text, double fontSize)
         {
             int[] codeEnds = CodeEnds(text);
             bool[] oddSlash = BuildBackslashRunParity(text);

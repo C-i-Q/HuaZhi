@@ -53,7 +53,8 @@ namespace HuaZhi
         Conversation conversation;
         string pending = Conversation.Intro;
         string heading;
-        bool quoted, selectionError, selectionActions;
+        AnswerQuote quote;
+        bool selectionError, selectionActions, copied;
 
         public AnswerWindow(Settings options, Chat client, Action openSettings, Action selectAgain = null,
                             bool? smartSearch = null, Action<string> copyText = null) : base("Answer")
@@ -108,6 +109,7 @@ namespace HuaZhi
                 owner.Stop();
                 ClearSources();
                 conversation = null;
+                quote = null;
                 pending = heading = null;
                 response.Clear();
                 transcript.Clear();
@@ -118,6 +120,7 @@ namespace HuaZhi
                 if (!copy.IsEnabled || response.Length == 0) return;
                 try {
                     copyText(response.ToString());
+                    copied = true;
                     Get<TextBlock>("CopyText").Text = "已复制";
                     Get<TextBlock>("CopyIcon").Text = "\uE73E";
                     copy.ToolTip = "已复制";
@@ -170,18 +173,18 @@ namespace HuaZhi
         {
             if (owner.Busy || conversation == null || !conversation.HasAnswer) return;
             if (quick == null ? !send.IsEnabled : quick.Visibility != Visibility.Visible) return;
-            string selected = null;
+            AnswerQuote selected = null;
             if (quick != null && !output.Selection.IsEmpty)
             {
-                selected = transcript.SelectedText(question.MaxLength);
-                if (selected.Length == 0 || selected.Length > question.MaxLength)
+                selected = new AnswerQuote(output.Selection,question.MaxLength);
+                if (selected.Text.Length == 0 || selected.Text.Length > question.MaxLength)
                 {
                     selectionError = true;
-                    Error(selected.Length == 0 ? "请选择要追问的文字。" : "请选中不超过 2000 个字符再追问。");
+                    Error(selected.Text.Length == 0 ? "请选择要追问的文字。" : "请选中不超过 " + question.MaxLength + " 个字符再追问。");
                     return;
                 }
             }
-            quoted = selected != null;
+            quote = selected;
             if (quick == null)
             {
                 heading = pending = question.Text.Trim();
@@ -189,14 +192,8 @@ namespace HuaZhi
             }
             else
             {
-                pending = Conversation.QuickQuestion(quick == example,selected);
-                heading = quick == example ? "举个例子" : quoted ? "解释" : "详细解释";
-                if (quoted)
-                {
-                    string excerpt = selected.Replace('\r',' ').Replace('\n',' ');
-                    if (excerpt.Length > 48) excerpt = excerpt.Substring(0,char.IsHighSurrogate(excerpt[47]) ? 47 : 48) + "…";
-                    heading += " · “" + excerpt + "”";
-                }
+                pending = Conversation.QuickQuestion(quick == example,quote == null ? null : quote.Text);
+                heading = quick == example ? "举个例子" : quote == null ? "详细解释" : "解释";
             }
             Run(null);
         }
@@ -245,7 +242,7 @@ namespace HuaZhi
             var token = attempt.Token;
             var previousSources = sources.ContextMenu;
             ClearSources();
-            transcript.Begin(heading,previousSources,quoted);
+            transcript.Begin(heading,previousSources,quote);
             web.IsEnabled = false;
             Conversation context = conversation;
             string prompt = pending;
@@ -259,16 +256,14 @@ namespace HuaZhi
             copy.IsEnabled = false;
             question.IsEnabled = true;
             if (View.IsActive && !question.IsKeyboardFocused) question.Focus();
-            Get<TextBlock>("CopyText").Text = "复制回答";
-            Get<TextBlock>("CopyIcon").Text = "\uE8C8";
-            copy.ToolTip = "复制本轮回答原文";
+            ResetCopy();
             response.Clear();
             RefreshInput();
             Error("");
             Dispatcher ui = View.Dispatcher;
             var turn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
                 if (owner.Current(attempt)) status.Text = waiting.Text = phase;
-            }),quoted);
+            }),quote != null);
             Task.Run(async delegate {
                 string answer = null, error = "";
                 try
@@ -302,10 +297,19 @@ namespace HuaZhi
             });
         }
 
+        void ResetCopy()
+        {
+            copied = false;
+            Get<TextBlock>("CopyText").Text = "复制回答";
+            Get<TextBlock>("CopyIcon").Text = "\uE8C8";
+            copy.ToolTip = "复制本轮回答原文";
+        }
+
         void Append(string part)
         {
             reading.Visibility = Visibility.Collapsed;
             status.Text = "正在回答…";
+            if (copied) ResetCopy();
             response.Append(part);
             transcript.Append(part);
             copy.IsEnabled = true;
