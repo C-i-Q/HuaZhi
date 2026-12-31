@@ -118,6 +118,14 @@ namespace HuaZhi
             var document = RenderAnswerText(input);
             string actual = new TextRange(document.ContentStart, document.ContentEnd).Text;
             Equal(input, actual.Replace("\r\n", "\n").TrimEnd('\n'));
+
+            // An unmatched '$' followed by long prose must not swallow a later valid formula.
+            string proseWithPrice = "$5 " + new string('中', 300) + " 价格与 $\\frac{a}{b}$";
+            var priceDoc = RenderAnswerText(proseWithPrice);
+            var priceSpans = TopMathSpans(priceDoc.Blocks.FirstBlock);
+            Equal(1, priceSpans.Length);
+            Equal(@"\frac{a}{b}", (string)priceSpans[0].Tag);
+            Equal("$5 " + new string('中', 300) + " 价格与 a⁄b", AnswerRangeText(priceDoc.Blocks.FirstBlock));
         }
 
         static Span[] TopMathSpans(TextElement element)

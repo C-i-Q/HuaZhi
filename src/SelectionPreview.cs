@@ -14,7 +14,10 @@ namespace HuaZhi
         readonly int inset;
         readonly Rectangle initial;
         IntPtr companion;
-        Func<Rectangle,Size,double,Size> fitPanel;
+        internal delegate Size FitCompanion(Rectangle work, Size actual, double scale, out Action<bool> finish);
+        FitCompanion fitPanel;
+        const uint KeepOrder = 0x0214; // NOZORDER | NOACTIVATE | NOOWNERZORDER
+        const uint NoSize = 0x0001, MoveOnly = KeepOrder | NoSize;
         Rectangle lastWork;
         Point grab;
         bool dragging;
@@ -106,7 +109,7 @@ namespace HuaZhi
             if (display != null) e.Graphics.DrawImageUnscaled(display, 0, 0);
         }
 
-        public void Attach(IntPtr panel, Func<Rectangle,Size,double,Size> fit = null)
+        public void Attach(IntPtr panel, FitCompanion fit = null)
         {
             companion = panel;
             fitPanel = fit;
@@ -136,33 +139,43 @@ namespace HuaZhi
             MoveTogether(next, work);
         }
 
-        void MoveTogether(Rectangle next, Rectangle work)
+        internal void MoveTogether(Rectangle next, Rectangle work, Func<Rectangle,Rectangle,uint,bool> position = null)
         {
             NativeRect rect;
             if (companion == IntPtr.Zero || !GetWindowRect(companion, out rect)) return;
             var panel = Rectangle.FromLTRB(rect.Left,rect.Top,rect.Right,rect.Bottom);
             Size actual = panel.Size;
+            Action<bool> finish = null;
             if (fitPanel != null && lastWork != work)
             {
                 var center = new Point(work.Left + work.Width / 2,work.Top + work.Height / 2);
                 uint dpi, dpiY;
                 double scale = GetDpiForMonitor(MonitorFromPoint(center,2),0,out dpi,out dpiY)==0 ? dpi / 96.0 : 1.0;
-                panel.Size = fitPanel(work,actual,scale);
+                panel.Size = fitPanel(work,actual,scale,out finish);
             }
             var linked = RegionMath.Follow(Bounds, next, panel, work);
             // Submit both moves in a single update. Leave keyboard focus and Z order intact.
-            const uint keepOrder = 0x0214; // NOZORDER | NOACTIVATE | NOOWNERZORDER
-            const uint noSize = 0x0001, moveOnly = keepOrder | noSize;
-            uint panelFlags = linked.Size == actual ? moveOnly : keepOrder;
-            IntPtr batch = BeginDeferWindowPos(2);
-            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
-            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
-            if (batch == IntPtr.Zero || !EndDeferWindowPos(batch))
+            uint panelFlags = linked.Size == actual ? MoveOnly : KeepOrder;
+            bool moved = false;
+            try
             {
-                SetWindowPos(Handle, IntPtr.Zero, next.X, next.Y, 0, 0, moveOnly);
-                if (!SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags)) return;
+                moved = position == null ? ApplyMove(next,linked,panelFlags) : position(next,linked,panelFlags);
+                if (moved) lastWork = work;
             }
-            lastWork = work;
+            finally { if (finish != null) finish(moved); }
+        }
+
+        bool ApplyMove(Rectangle next, Rectangle linked, uint panelFlags)
+        {
+            IntPtr batch = BeginDeferWindowPos(2);
+            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, Handle, IntPtr.Zero, next.X, next.Y, 0, 0, MoveOnly);
+            if (batch != IntPtr.Zero) batch = DeferWindowPos(batch, companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags);
+            if (batch != IntPtr.Zero && EndDeferWindowPos(batch)) return true;
+            var previous = Bounds;
+            if (!SetWindowPos(Handle, IntPtr.Zero, next.X, next.Y, 0, 0, MoveOnly)) return false;
+            if (SetWindowPos(companion, IntPtr.Zero, linked.X, linked.Y, linked.Width, linked.Height, panelFlags)) return true;
+            SetWindowPos(Handle,IntPtr.Zero,previous.X,previous.Y,0,0,MoveOnly);
+            return false;
         }
 
         protected override void OnMouseUp(MouseEventArgs e)

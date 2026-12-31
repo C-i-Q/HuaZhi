@@ -311,12 +311,6 @@ namespace HuaZhi
                         // A matched but unsupported expression stays entirely literal.
                         if (styled == null) { index = close + length; continue; }
                     }
-                    else if (close >= start && close - start > FormulaText.MaxLength)
-                    {
-                        // Skip over an oversized matched span so interior symbols cannot be misparsed.
-                        index = close + length;
-                        continue;
-                    }
                 }
                 else if (marker == '\\')
                 {

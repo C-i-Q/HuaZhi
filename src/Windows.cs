@@ -71,20 +71,33 @@ namespace HuaZhi
             View.Activate();
         }
 
-        Drawing.Size FitPanel(Drawing.Rectangle work, Drawing.Size actual, double scale)
+        Drawing.Size FitPanel(Drawing.Rectangle work, Drawing.Size actual, double scale, out Action<bool> finish)
         {
-            // Preserve a user's resize, but remember the unclipped size across a narrow work area.
+            // An actual user resize takes precedence over our last requested size.
+            Size nextPreferred = preferred;
             if (!actual.IsEmpty)
             {
                 double previous = GetDpiForWindow(new WindowInteropHelper(View).Handle) / 96.0;
-                if (actual.Width != placed.Width) preferred.Width = actual.Width / previous;
-                if (actual.Height != placed.Height) preferred.Height = actual.Height / previous;
+                if (actual.Width != placed.Width) nextPreferred.Width = actual.Width / previous;
+                if (actual.Height != placed.Height) nextPreferred.Height = actual.Height / previous;
             }
-            View.MinWidth = Math.Min(minimum.Width,work.Width / scale);
-            View.MinHeight = Math.Min(minimum.Height,work.Height / scale);
-            placed = new Drawing.Size(Math.Min(work.Width,(int)Math.Ceiling(preferred.Width * scale)),
-                Math.Min(work.Height,(int)Math.Ceiling(preferred.Height * scale)));
-            return placed;
+            var nextMin = new Size(Math.Min(minimum.Width, work.Width / scale),
+                Math.Min(minimum.Height, work.Height / scale));
+            var nextPlaced = new Drawing.Size(Math.Min(work.Width, (int)Math.Ceiling(nextPreferred.Width * scale)),
+                Math.Min(work.Height, (int)Math.Ceiling(nextPreferred.Height * scale)));
+
+            // WPF enforces minimums during the move. Only raise them after the native move
+            // succeeds, or WPF may enlarge the panel even when the move itself fails.
+            var savedMin = new Size(View.MinWidth,View.MinHeight);
+            if (nextMin.Width < savedMin.Width) View.MinWidth = nextMin.Width;
+            if (nextMin.Height < savedMin.Height) View.MinHeight = nextMin.Height;
+            finish = applied => {
+                if (applied) { preferred = nextPreferred; placed = nextPlaced; }
+                var constraint = applied ? nextMin : savedMin;
+                if (View.MinWidth != constraint.Width) View.MinWidth = constraint.Width;
+                if (View.MinHeight != constraint.Height) View.MinHeight = constraint.Height;
+            };
+            return nextPlaced;
         }
 
         public void ShowNear(Drawing.Rectangle? area, SelectionPreview preview = null)
@@ -108,9 +121,11 @@ namespace HuaZhi
                 double scale = GetDpiForWindow(hwnd) / 96.0;
                 preferred = new Size(View.Width,View.Height);
                 minimum = new Size(View.MinWidth,View.MinHeight);
-                var size = FitPanel(work,Drawing.Size.Empty,scale);
+                Action<bool> finish;
+                var size = FitPanel(work,Drawing.Size.Empty,scale,out finish);
                 var rect = RegionMath.Place(area.Value, size, work);
-                SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0014);
+                bool positioned = SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0014);
+                finish(positioned);
             }
             else
             {

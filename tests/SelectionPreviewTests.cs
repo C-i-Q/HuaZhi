@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Drawing;
-using System.Reflection;
 using System.Windows.Forms;
 
 namespace HuaZhi
@@ -38,8 +37,7 @@ namespace HuaZhi
                         var next = panel.Preview.Bounds;
                         next.Offset(8,6);
                         // Simulate the destination work area; never change real monitor settings.
-                        var move = typeof(SelectionPreview).GetMethod("MoveTogether",BindingFlags.Instance|BindingFlags.NonPublic);
-                        move.Invoke(panel.Preview,new object[]{next,narrow});
+                        panel.Preview.MoveTogether(next,narrow);
                         panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                         var actual = WindowBounds(panel.View);
                         Console.WriteLine("Linked {0}: width {1} -> {2} inside {3}",panel.GetType().Name,before.Width,actual.Width,narrow.Width);
@@ -54,13 +52,13 @@ namespace HuaZhi
                         {
                             double scale=System.Windows.PresentationSource.FromVisual(panel.View).CompositionTarget.TransformToDevice.M11;
                             var tiny=new Rectangle(work.Left,work.Top,(int)(320*scale),(int)(275*scale));
-                            move.Invoke(panel.Preview,new object[]{next,tiny});
+                            panel.Preview.MoveTogether(next,tiny);
                             panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                             Equal(tiny,WindowBounds(panel.View));
                             Equal(next,panel.Preview.Bounds);
                             Equal(true,input.IsKeyboardFocused);
                         }
-                        move.Invoke(panel.Preview,new object[]{next,work});
+                        panel.Preview.MoveTogether(next,work);
                         panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                         Equal(before.Size,WindowBounds(panel.View).Size);
                         Equal(minWidth,panel.View.MinWidth);
@@ -69,14 +67,32 @@ namespace HuaZhi
                         DragPicture(panel.Preview,panel.View,8,6);
                         if (panel==answer)
                         {
-                            move.Invoke(panel.Preview,new object[]{next,narrow});
+                            panel.Preview.MoveTogether(next,narrow);
                             panel.View.Width=392;
                             panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                             var manual=WindowBounds(panel.View).Size;
                             Equal(true,manual.Width<narrow.Width);
-                            move.Invoke(panel.Preview,new object[]{next,work});
+                            panel.Preview.MoveTogether(next,work);
                             panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                             Equal(manual,WindowBounds(panel.View).Size);
+
+                            // Fail both directions once, then retry. Neither failure may change the
+                            // visible window or convert a temporary size limit into a user preference.
+                            double failScale = System.Windows.PresentationSource.FromVisual(panel.View).CompositionTarget.TransformToDevice.M11;
+                            var clipped = new Rectangle(work.Left, work.Top, (int)(320 * failScale), (int)(275 * failScale));
+                            foreach (var target in new[]{clipped,work})
+                            {
+                                var old = WindowBounds(panel.View);
+                                var min = new System.Windows.Size(panel.View.MinWidth,panel.View.MinHeight);
+                                panel.Preview.MoveTogether(next,target,delegate { return false; });
+                                Equal(old,WindowBounds(panel.View));
+                                Equal(min.Width,panel.View.MinWidth);
+                                Equal(min.Height,panel.View.MinHeight);
+                                panel.Preview.MoveTogether(next,target);
+                                panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                                Equal(target==clipped ? clipped.Size : manual,WindowBounds(panel.View).Size);
+                                Equal(true,input.IsKeyboardFocused);
+                            }
                         }
                     }
                 }

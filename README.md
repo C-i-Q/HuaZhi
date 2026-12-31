@@ -4,7 +4,7 @@
 
 **[下载已发布的 v1.3.1 · Windows 11 x64](https://github.com/C-i-Q/HuaZhi/releases/download/v1.3.1/HuaZhi-windows-x64-v1.3.1.zip)**　[查看版本说明](https://github.com/C-i-Q/HuaZhi/releases/latest)
 
-以下说明和图片对应本地开发版 v1.4.0。回看、划词追问、新公式排版和窗口避让等改进尚未发布。
+以下说明和图片对应本地开发版 v1.4.0。密钥圆点显示、回看、划词追问、公式排版和窗口避让这五项改进尚未发布。
 
 ![用划知框选打印队列中的 FIFO，查看“先进先出”的解释](docs/preview.png)
 

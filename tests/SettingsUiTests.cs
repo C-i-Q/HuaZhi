@@ -770,6 +770,50 @@ namespace HuaZhi
             }
         }
 
+        // Render the synthetic control itself. Count the dark runs through the middle of the dots.
+        static int DotRow(Window window, double scale, int expected)
+        {
+            var root=Layout(window,464,560);
+            var box=Field<PasswordBox>(window,"Password");
+            var center=box.TranslatePoint(new Point(5,box.ActualHeight/2),root);
+            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)(464*scale),(int)(560*scale),
+                96*scale,96*scale,System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            var row=new Int32Rect((int)Math.Round(center.X*scale),(int)Math.Round(center.Y*scale),
+                (int)((box.ActualWidth-10)*scale),1);
+            var pixels=new byte[row.Width*4];
+            bitmap.CopyPixels(row,pixels,pixels.Length,0);
+            int first=-1, count=0;
+            bool ink=false;
+            for (int x=0;x<row.Width;x++)
+            {
+                bool dark=pixels[x*4+1]<160;
+                if (dark && !ink) { if (first<0) first=x; count++; }
+                ink=dark;
+            }
+            Equal(expected,count);
+            return first;
+        }
+
+        static void TestSavedMaskAndNewInputShowSameDotsAtDifferentScales()
+        {
+            foreach (double scale in new[]{1,1.25,1.5,1.75,2})
+            {
+                var options=Config().Edit(Service,"demo-vision","Alt + Q",false,new string('k',20));
+                var w=new SettingsWindow(options,s=>{}).View;
+                try
+                {
+                    System.Windows.Media.VisualTreeHelper.SetRootDpi(w,new DpiScale(scale,scale));
+                    int saved=DotRow(w,scale,20);
+                    Field<PasswordBox>(w,"Password").Password=new string('y',20);
+                    int typed=DotRow(w,scale,20);
+                    Console.WriteLine("Synthetic mask at {0:P0}: 20 dots, horizontal shift {1}px",scale,saved-typed);
+                    Equal(true,Math.Abs(saved-typed)<=1);
+                }
+                finally { w.Close(); }
+            }
+        }
+
         static void TestUpdateProtectsUnsavedChangesAndAllowsCancel()
         {
             var pending = new PendingRead();

@@ -64,7 +64,7 @@
                             <Border Style="{StaticResource NoteIcon}"><TextBlock Text="&#xE71B;" FontFamily="{StaticResource Icons}" FontSize="17" Foreground="{StaticResource Green}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
                             <StackPanel>
                                 <TextBlock Text="保存后密钥圆点数保持一致" Style="{StaticResource NoteTitle}"/>
-                                <TextBlock Text="重开设置时，圆点数量与已保存的密钥长度一致。直接输入即可替换。" Style="{StaticResource Hint}"/>
+                                <TextBlock Text="每个密钥字符显示一个圆点，过长时只显示框内放得下的部分。直接输入即可替换。" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </DockPanel>
                     </StackPanel>
