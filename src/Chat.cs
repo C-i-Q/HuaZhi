@@ -219,12 +219,11 @@ namespace HuaZhi
                         int code = (int)response.StatusCode;
                         if (response.IsSuccessStatusCode)
                         {
-                            // .NET Framework's ReadLineAsync has no token. Abort the response even after headers arrive.
+                            // Force even a stream that ignores cancellation to release its pending read.
                             using (ct.Register(response.Dispose))
                             using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                            using (var reader = new StreamReader(stream, Encoding.UTF8))
                             {
-                                return await ReadAnswer(reader, settings.Format, chunk, ct).ConfigureAwait(false);
+                                return await ReadAnswer(new EventStream(stream), settings.Format, chunk, ct).ConfigureAwait(false);
                             }
                         }
                         if (attempt != 0 || (code != 429 && code != 502 && code != 503 && code != 504)) throw ChatError.Http(code);
@@ -255,40 +254,16 @@ namespace HuaZhi
         }
         sealed class TextPart { public string content { get; set; } }
 
-        const int EventLimit = 1024 * 1024;
         const int AnswerLimit = 40000;
 
-        static async Task<string> ReadEvent(StreamReader reader, CancellationToken ct)
+        static async Task<string> ReadAnswer(EventStream reader, ApiFormat format, Action<string> chunk, CancellationToken ct)
         {
-            var data = new StringBuilder();
-            for (;;)
-            {
-                ct.ThrowIfCancellationRequested();
-                string line = await reader.ReadLineAsync().ConfigureAwait(false);
-                ct.ThrowIfCancellationRequested();
-                if (line == null) return data.Length == 0 ? null : data.ToString().Trim();
-                if (line.Length == 0)
-                {
-                    if (data.Length != 0) return data.ToString().Trim();
-                    continue;
-                }
-                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
-                int start = line.Length > 5 && line[5] == ' ' ? 6 : 5;
-                if (line.Length - start > EventLimit - data.Length) throw new ChatError("单条响应过大，请缩小选区或检查接口。");
-                if (data.Length > 0) data.Append('\n');
-                data.Append(line, start, line.Length - start);
-                if (data.Length == 6 && data.ToString() == "[DONE]") return "[DONE]";
-            }
-        }
-
-        static async Task<string> ReadAnswer(StreamReader reader, ApiFormat format, Action<string> chunk, CancellationToken ct)
-        {
-            var json = new JavaScriptSerializer { MaxJsonLength = EventLimit };
+            var json = new JavaScriptSerializer { MaxJsonLength = EventStream.Limit };
             var output = new StringBuilder();
             bool finished = false;
             for (;;)
             {
-                string data = await ReadEvent(reader, ct).ConfigureAwait(false);
+                string data = await reader.Next(ct).ConfigureAwait(false);
                 if (data == null) break;
                 if (data.Length == 0) continue;
                 if (data == "[DONE]") { finished = format == ApiFormat.ChatCompletions; break; }
@@ -335,10 +310,14 @@ namespace HuaZhi
                 // A text delta and a length limit can share the last frame. Display that delta
                 // but never commit the incomplete turn to the conversation.
                 if (lengthLimit) throw new ChatError("已达到模型输出上限，回答不完整。请分段提问。");
+                // A stop is final for the single requested choice. Some providers keep
+                // the connection open for usage events or close it without a [DONE] line.
+                if (finished) break;
             }
             if (!finished) throw new ChatError("连接提前断开，回答可能不完整。请重试。");
-            if (string.IsNullOrWhiteSpace(output.ToString())) throw new ChatError("未收到回答，请检查模型是否支持图片。");
-            return output.ToString();
+            string answer=output.ToString();
+            if (string.IsNullOrWhiteSpace(answer)) throw new ChatError("未收到回答，请检查模型是否支持图片。");
+            return answer;
         }
     }
 }

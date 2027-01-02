@@ -163,6 +163,51 @@ namespace HuaZhi
                 Equal("第一行\n第二行", Send(chat, Config(), new Conversation(SampleUri), Conversation.Intro, s => {}));
         }
 
+        static void TestChatStopDeliversItsTextWithoutWaitingForAnotherRead()
+        {
+            const string first="data: {\"choices\":[{\"delta\":{\"content\":\"先进\"}}]}\n\n";
+            const string last="data: {\"choices\":[{\"delta\":{\"content\":\"先出\"},\"finish_reason\":\"stop\"}]}\n\n";
+            var http=new EndpointStub { Reply=n=>BrokenReply(n==1 ? first+last : first) };
+            using (var chat=new Chat(http))
+            {
+                var shown=new StringBuilder();
+                var convo=new Conversation(SampleUri);
+                string answer=Send(chat,Config(),convo,"说明队列",s=>shown.Append(s));
+                Equal("先进先出",answer);
+                Equal(answer,shown.ToString());
+                convo.Remember("说明队列",answer);
+                Throws<ChatError>(()=>Send(chat,Config(),convo,"举例",s=>{}));
+                Equal(true,http.Request.Contains(answer));
+                Equal(2,http.Calls);
+            }
+        }
+
+        static void TestSseRejectsUnterminatedLongLinesBeforeReadingPastTheLimit()
+        {
+            foreach (string prefix in new[]{"data: ",": heartbeat ","event: "})
+            {
+                // End-of-body in BrokenReply throws instead of returning EOF. Reaching it
+                // means the reader waited for a newline before enforcing the size limit.
+                var http=new EndpointStub { Reply=n=>BrokenReply(prefix+new string('x',1024*1024+8192)) };
+                using (var chat=new Chat(http))
+                {
+                    try { Send(chat,Config(),new Conversation(SampleUri),"说明队列",s=>{}); throw new Exception(); }
+                    catch (ChatError e) { Equal(true,e.Message.Contains("过大")); }
+                    Equal(1,http.Calls);
+                }
+            }
+        }
+
+        static void TestSseHandlesBareReturnAndSplitUtf8WithoutReadingAfterDone()
+        {
+            const string initial="\ufeff: keep alive\rdata:{\"choices\":[\rdata: {\"delta\":{\"content\":\"";
+            string pad=new string('q',4095-Encoding.UTF8.GetByteCount(initial));
+            string body=initial+pad+"📄队列\"}}]}\r\rdata: [DONE]\r";
+            var http=new EndpointStub { Reply=n=>BrokenReply(body) };
+            using (var chat=new Chat(http))
+                Equal(pad+"📄队列",Send(chat,Config(),new Conversation(SampleUri),"说明队列",s=>{}));
+        }
+
         static void TestOnlyRetryTransientStatusOnce()
         {
             var http = new EndpointStub { Reply = n => n == 1 ? new HttpResponseMessage((HttpStatusCode)429) : StreamResult(Good) };
