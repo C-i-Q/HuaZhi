@@ -132,6 +132,55 @@ namespace HuaZhi
             }
         }
 
+        static void TestResponsesExplicitEmptyOutputRejectsThePartialTurn()
+        {
+            foreach (string first in new[]{ResponseDelta("前半句"),ResponseEvent(new { type="response.output_text.done",text="前半句" })})
+            {
+                var http=new EndpointStub { Reply=n=>StreamResult(n==1 ? first+CompletedOutput() : ResponseDelta("另一问")+ResponseEnd) };
+                using (var chat=new Chat(http))
+                {
+                    var panel=new AnswerWindow(Responses(),chat,()=>{});
+                    var w=panel.View;
+                    try
+                    {
+                        panel.Begin(new System.Drawing.Bitmap(24,20),"原问题");
+                        PumpUntil(()=>Field<System.Windows.Controls.CheckBox>(w,"Web").IsEnabled);
+                        Equal("回答中断",Field<System.Windows.Controls.TextBlock>(w,"Status").Text);
+                        Field<System.Windows.Controls.TextBox>(w,"Question").Text="换个问题";
+                        Click(w,"Send");
+                        WaitForAnswer(w);
+                        Equal(false,http.Request.Contains("前半句") || http.Request.Contains("原问题"));
+                    }
+                    finally { w.Close(); }
+                }
+            }
+        }
+
+        static void TestResponsesChecksRefusalTextAgainstTheFinalMessage()
+        {
+            string prefix=ResponseEvent(new { type="response.refusal.delta",delta="无法",output_index=0,content_index=0 });
+            string done=ResponseEvent(new { type="response.refusal.done",refusal="无法回答",output_index=0,content_index=0 });
+            string completed=CompletedOutput(new { type="message",role="assistant",content=new[]{ new { type="refusal",refusal="无法回答" } } });
+            var http=new EndpointStub();
+            using (var chat=new Chat(http))
+            {
+                foreach (string body in new[]{prefix+completed,completed,done+ResponseEnd,prefix+done+completed})
+                {
+                    http.Reply=n=>StreamResult(body);
+                    var shown=new StringBuilder();
+                    Equal("无法回答",Send(chat,Responses(),new Conversation(SampleUri),"问题",s=>shown.Append(s)));
+                    Equal("无法回答",shown.ToString());
+                }
+                foreach (string end in new[]{completed.Replace("无法回答","另一段"),CompletedOutput(MessageOutput("无法回答")),CompletedOutput()})
+                {
+                    http.Reply=n=>StreamResult(prefix+end);
+                    var shown=new StringBuilder();
+                    Throws<ChatError>(()=>Send(chat,Responses(),new Conversation(SampleUri),"问题",s=>shown.Append(s)));
+                    Equal("无法",shown.ToString());
+                }
+            }
+        }
+
         static void TestResponsesFinalOnlyTextStillUsesTheCheckedSearchPath()
         {
             var feed = new FeedStub();

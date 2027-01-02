@@ -272,6 +272,7 @@ namespace HuaZhi
             public string type { get; set; }
             public object delta { get; set; }
             public object text { get; set; }
+            public object refusal { get; set; }
             public int? output_index { get; set; }
             public int? content_index { get; set; }
             public ResponseStatus response { get; set; }
@@ -321,9 +322,10 @@ namespace HuaZhi
                     if (frame.type == "response.incomplete") throw new ChatError("回答被截断，请重试或分段提问。");
                     if (frame.type == "error" || frame.type == "response.failed" || frame.type == "response.cancelled")
                         throw new ChatError("服务端中止了解读，请稍后重试。");
-                    if (frame.type=="response.output_text.done")
+                    if (frame.type=="response.output_text.done" || frame.type=="response.refusal.done")
                     {
-                        parts.Done(frame.output_index,frame.content_index,frame.text as string);
+                        bool refusal=frame.type=="response.refusal.done";
+                        parts.Done(frame.output_index,frame.content_index,(refusal ? frame.refusal : frame.text) as string,refusal);
                         continue;
                     }
                     if (frame.type=="response.completed")
