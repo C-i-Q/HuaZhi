@@ -18,6 +18,10 @@ namespace HuaZhi
         static readonly char[] SentenceStops = { '。','！','？','!','?' };
         static readonly char[] BoldStops = { '*', '`' };
         static readonly char[] MathStops = { '$', '`' };
+        // Keep the original delimiter and line breaks only where the normalized math
+        // stored on Span.Tag cannot reproduce the source for a plain-text copy.
+        internal static readonly DependencyProperty FormulaSource = DependencyProperty.RegisterAttached(
+            "FormulaSource",typeof(string),typeof(AnswerText));
 
         public static void Render(FlowDocument document, string text)
         {
@@ -136,6 +140,7 @@ namespace HuaZhi
                     Span math = FormatFormula(formula,paragraph.FontSize,mark,position);
                     if (math != null)
                     {
+                        math.SetValue(FormulaSource,string.Join("\r\n",lines,index,displayClose-index+1).Trim());
                         paragraph.Inlines.Add(math);
                         if (mark!=null && mark.Line>=index && mark.Line<=displayClose)
                             mark.Locate(math,0,mark.Line==displayClose);
@@ -419,6 +424,8 @@ namespace HuaZhi
                 }
 
                 if (styled == null) { index = start; continue; }
+                if (marker=='\\' || (marker=='$' && length==2))
+                    styled.SetValue(FormulaSource,text.Substring(index,close+length-index));
                 if (literal < index)
                 {
                     inlines.Add(new Run(text.Substring(literal, index - literal)));

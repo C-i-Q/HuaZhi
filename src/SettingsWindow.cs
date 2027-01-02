@@ -132,14 +132,17 @@ namespace HuaZhi
             };
             // Closing the picker restores the default Save button and moves focus to
             // the model field. Keep repeats of that same key from acting on this page.
-            Key pickerKey=Key.None;
-            View.Deactivated += delegate { pickerKey=Key.None; };
-            View.PreviewKeyUp += (s,e) => { if (e.Key==pickerKey) pickerKey=Key.None; };
+            bool enterHeld=false, cancelHeld=false;
+            View.Deactivated += delegate { enterHeld=cancelHeld=false; };
+            View.PreviewKeyUp += (s,e) => {
+                if (e.Key==Key.Enter) enterHeld=false;
+                if (e.Key==Key.Escape) cancelHeld=false;
+            };
             View.PreviewKeyDown += (s,e) => {
-                if (pickerKey!=Key.None && e.Key==pickerKey) { e.Handled=true; return; }
+                if ((e.Key==Key.Enter && enterHeld) || (e.Key==Key.Escape && cancelHeld)) { e.Handled=true; return; }
                 if (picker.Visibility != Visibility.Visible) return;
-                if (e.Key==Key.Escape || e.Key==Key.Enter) pickerKey=e.Key;
-                if (e.Key == Key.Escape) { e.Handled = true; HidePicker(); }
+                if (e.Key==Key.Enter) enterHeld=true;
+                if (e.Key == Key.Escape) { cancelHeld=true; e.Handled = true; HidePicker(); }
                 else if (e.Key == Key.Enter && (filter.IsKeyboardFocused || list.IsKeyboardFocusWithin))
                 {
                     e.Handled = true;

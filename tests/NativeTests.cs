@@ -319,6 +319,7 @@ namespace HuaZhi
             CheckSettingsActions();
             heldPickerEscape();
             heldPickerEnter();
+            heldPickerOverlap();
             CheckSettingsKeyEntry();
             CheckShortcutActions();
             heldFetch();
@@ -426,6 +427,43 @@ namespace HuaZhi
 
         static void heldPickerEnter() { CheckHeldPickerKey(13); }
         static void heldPickerEscape() { CheckHeldPickerKey(27); }
+
+        static void heldPickerOverlap()
+        {
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            Settings saved=null;
+            var editor=new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub));
+            editor.ShowNear(null);
+            var w=editor.View;
+            try
+            {
+                var hwnd=new WindowInteropHelper(w).Handle;
+                var model=Field<TextBox>(w,"Model");
+                model.Text="manual-draft";
+                Click(w,"FetchModels");
+                var filter=Field<TextBox>(w,"Filter");
+                PumpUntil(()=>filter.IsKeyboardFocused);
+                filter.Text="no-matching-item";
+                Equal(0,Field<ListBox>(w,"ModelList").Items.Count);
+                int released=0;
+                w.AddHandler(System.Windows.Input.Keyboard.PreviewKeyUpEvent,new System.Windows.Input.KeyEventHandler((s,e)=>released++),true);
+                PostMessage(hwnd,0x100,(IntPtr)13,(IntPtr)1);
+                PostMessage(hwnd,0x100,(IntPtr)27,(IntPtr)1);
+                PostMessage(hwnd,0x101,(IntPtr)27,(IntPtr)0xc0000001L);
+                PostMessage(hwnd,0x100,(IntPtr)13,(IntPtr)0x40000001);
+                PostMessage(hwnd,0x101,(IntPtr)13,(IntPtr)0xc0000001L);
+                PumpUntil(()=>released==2 || !w.IsVisible);
+                Console.WriteLine("Overlapping picker keys: visible={0}, saved={1}, releases={2}.",w.IsVisible,saved!=null,released);
+                Equal(true,w.IsVisible && model.IsKeyboardFocused);
+                Equal(null,saved);
+                Equal("manual-draft",model.Text);
+                PostMessage(hwnd,0x100,(IntPtr)13,(IntPtr)1);
+                PostMessage(hwnd,0x101,(IntPtr)13,(IntPtr)0xc0000001L);
+                PumpUntil(()=>!w.IsVisible);
+                Equal("manual-draft",saved.Model);
+            }
+            finally { if (w.IsVisible) w.Close(); }
+        }
 
         static void CheckHeldPickerKey(int key)
         {

@@ -470,6 +470,28 @@ namespace HuaZhi
             }
         }
 
+        static void TestSelectionCopyKeepsDisplayDelimitersAndSourceLines()
+        {
+            foreach (string formula in new[]{"$$\n  x_1 +\n  x_2\n$$", "\\[\na + b\n\\]", "$$a + b$$", @"\( a + b \)"})
+            using (var chat=new Chat(new EndpointStub { Reply=n=>Chunks("说明\n"+formula+"\n后文") }))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(22,24));
+                    WaitForAnswer(w);
+                    var output=Field<RichTextBox>(w,"Output");
+                    var math=TopMathSpans(output.Document.Blocks.FirstBlock)[0];
+                    output.Selection.Select(math.ContentStart,math.ContentEnd);
+                    Equal(formula,SelectionCopy(output).Replace("\r\n","\n"));
+                    SelectWords(w,"+");
+                    Equal("+",SelectionCopy(output));
+                }
+                finally { w.Close(); }
+            }
+        }
+
         static void TestCopyLongSelectionRetainsLineBreaksCodeAndFormulaBeyondQuoteLimit()
         {
             string words=new string('字',2100);

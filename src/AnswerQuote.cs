@@ -50,7 +50,8 @@ namespace HuaZhi
                 if (element == null) continue;
                 if (HasText(element.ContentStart,selection.Start) || HasText(selection.End,element.ContentEnd)) continue;
                 AddLiteral(parts,cursor,element.ContentStart);
-                parts.Add(new Part { Content=(string)element.Tag, Math=true });
+                var original=onlyWithMath ? (string)element.GetValue(AnswerText.FormulaSource) : null;
+                parts.Add(new Part { Content=original ?? (string)element.Tag, Math=original==null });
                 cursor = p = element.ContentEnd;
             }
             if (onlyWithMath && parts.Count==0) return null;
