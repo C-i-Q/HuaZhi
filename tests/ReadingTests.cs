@@ -205,5 +205,52 @@ namespace HuaZhi
                 Equal(true,mark!=null && Math.Abs(mark.GetCharacterRect(LogicalDirection.Forward).Top-line.Top)<12);
             }
         }
+
+        static void TestFormulaReadingMarkMapsTheOriginalOperandAfterTypesetting()
+        {
+            var viewer=Reader(338);
+            foreach (var sample in new[]{
+                new[]{"说明 $a + b + c + d$。","d","d"},
+                new[]{"**说明 \\(  a + b + c + d  \\)**。","d","d"},
+                new[]{"$$\r\n  a + b +\r\n c + d  \r\n$$","d","d"},
+                new[]{"$\\frac{a+1}{x_{23}+y}$","23","23"},
+                new[]{"$\\sum^{n}_{i=1} x_i$","n","n"},
+                new[]{"$\\sum^{n}_{i=1} x_i$","i=1","i=1"},
+                new[]{"$a+\\alpha+z$","alpha","α"},
+                new[]{"$\\sqrt{x}+z$","sqrt","√"},
+                new[]{"$\\unknown{x} + z$","z","z"}})
+            {
+                var p=AnswerText.Render(viewer.Document.Blocks,sample[0],sample[0].IndexOf(sample[1],StringComparison.Ordinal));
+                Equal(true,p!=null && p.GetTextInRun(LogicalDirection.Forward).StartsWith(sample[2],StringComparison.Ordinal));
+            }
+        }
+
+        static void TestWrappedFormulaKeepsTheVisibleLineInNarrowReaders()
+        {
+            string paragraph=string.Concat(Enumerable.Repeat("**打印任务**\n",16));
+            string expression=string.Join(" + ",Enumerable.Range(1,34).Select(i=>"a"+i));
+            foreach (int width in new[]{338,464})
+            foreach (string formula in new[]{"$$\n"+expression+"\n$$", "说明 $"+expression+"$。"})
+            {
+                var viewer=Reader(width);
+                var transcript=new AnswerTranscript(viewer,new Button(),Brushes.SeaGreen);
+                string text=paragraph+formula+"\n"+paragraph;
+                transcript.Begin(null,null,null);
+                transcript.Append(text);
+                ArrangeReader(viewer);
+                viewer.ScrollToVerticalOffset(ReadingTop(viewer,"a29")-3);
+                ArrangeReader(viewer);
+                var at=viewer.GetPositionFromPoint(new Point(2,12),true);
+                var source=at.GetTextInRun(LogicalDirection.Forward);
+                string word=source.Substring(0,Math.Min(8,source.Length));
+                Equal(true,word.Length==8 && expression.Contains(word));
+                double before=ReadingTop(viewer,word);
+                Equal(true,before>=0 && before<6);
+                transcript.Finish(text,true);
+                ArrangeReader(viewer);
+                Equal(true,Math.Abs(ReadingTop(viewer,word)-before)<4);
+                Equal(true,ReadingTop(viewer,"a1 +") < -20);
+            }
+        }
     }
 }

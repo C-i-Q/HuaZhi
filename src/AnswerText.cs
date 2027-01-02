@@ -126,12 +126,19 @@ namespace HuaZhi
                 if (displayClose > index)
                 {
                     var paragraph = NewParagraph(blocks);
-                    string formula = string.Join(" ", lines, index + 1, displayClose - index - 1).Trim();
-                    Span math = FormulaText.Format(formula, paragraph.FontSize);
+                    string formula = string.Join(" ", lines, index + 1, displayClose - index - 1);
+                    int position=-1;
+                    if (mark!=null && mark.Line>index && mark.Line<displayClose)
+                    {
+                        position=mark.Column;
+                        for (int row=index+1;row<mark.Line;row++) position+=lines[row].Length+1;
+                    }
+                    Span math = FormatFormula(formula,paragraph.FontSize,mark,position);
                     if (math != null)
                     {
                         paragraph.Inlines.Add(math);
-                        if (mark!=null && mark.Line>=index && mark.Line<=displayClose) mark.Locate(math);
+                        if (mark!=null && mark.Line>=index && mark.Line<=displayClose)
+                            mark.Locate(math,0,mark.Line==displayClose);
                     }
                     else AddLiteralLines(paragraph, lines, index, displayClose + 1,mark);
                     hasBlocks = true;
@@ -346,6 +353,16 @@ namespace HuaZhi
             return ends;
         }
 
+        static Span FormatFormula(string source, double fontSize, ReadingMark mark, int position)
+        {
+            if (position<0 || position>=source.Length) return FormulaText.Format(source.Trim(),fontSize);
+            string body=source.TrimStart();
+            var anchor=new FormulaText.SourceMark(position-(source.Length-body.Length));
+            var math=FormulaText.Format(body.TrimEnd(),fontSize,anchor);
+            if (math!=null && anchor.Target!=null) mark.Locate(anchor.Target,anchor.Offset);
+            return math;
+        }
+
         static void AddInlines(InlineCollection inlines, string text, double fontSize, ReadingMark mark, int origin=0)
         {
             int column=mark==null ? -1 : mark.Column-origin;
@@ -388,7 +405,7 @@ namespace HuaZhi
                         (close + 1 == text.Length || !IsAsciiWord(text[close + 1])))))
                     {
                         if (close - start <= FormulaText.MaxLength)
-                            styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
+                            styled = FormatFormula(text.Substring(start,close-start),fontSize,mark,column-start);
                         // A matched but unsupported expression stays entirely literal.
                         if (styled == null) { index = close + length; continue; }
                     }
@@ -397,7 +414,7 @@ namespace HuaZhi
                 {
                     close = brackets[index];
                     if (close > start && close - start <= FormulaText.MaxLength)
-                        styled = FormulaText.Format(text.Substring(start, close - start).Trim(), fontSize);
+                        styled = FormatFormula(text.Substring(start,close-start),fontSize,mark,column-start);
                     if (styled == null) { index = close + length; continue; }
                 }
 

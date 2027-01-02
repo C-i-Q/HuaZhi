@@ -26,11 +26,41 @@ namespace HuaZhi
             { "infty", "∞" }, { "to", "→" }, { "rightarrow", "→" }, { "leftarrow", "←" }
         };
 
+        // Track one source position while parsing, before hidden braces disappear or
+        // sum limits change order. The mark is never stored on the rendered document.
+        internal sealed class SourceMark
+        {
+            readonly int position;
+            int distance=int.MaxValue;
+            StringBuilder pending;
+            public Run Target { get; private set; }
+            public int Offset { get; private set; }
+
+            public SourceMark(int index) { position=index; }
+
+            public void Track(int start, int end, StringBuilder buffer, Run run=null)
+            {
+                int gap=Math.Max(0,Math.Max(start-position,position-end+1));
+                if (gap>=distance) return;
+                distance=gap;
+                pending=buffer;
+                Offset=buffer==null ? 0 : buffer.Length;
+                Target=run;
+            }
+
+            public void Bind(StringBuilder buffer, Run run)
+            {
+                if (pending!=buffer) return;
+                Target=run;
+                pending=null;
+            }
+        }
+
         // Produces selectable WPF text inlines only; any unsupported or malformed syntax returns null.
-        public static Span Format(string formula, double fontSize)
+        public static Span Format(string formula, double fontSize, SourceMark mark=null)
         {
             if (string.IsNullOrEmpty(formula) || formula.Length > MaxLength) return null;
-            var parser = new Parser(formula, fontSize);
+            var parser = new Parser(formula, fontSize,mark);
             Span result = parser.ParseRoot();
             if (result == null) return null;
             result.Tag = formula;
@@ -52,12 +82,14 @@ namespace HuaZhi
         {
             readonly string text;
             readonly double baseFontSize;
+            readonly SourceMark mark;
             int nodes;
 
-            public Parser(string formula, double fontSize)
+            public Parser(string formula, double fontSize, SourceMark mark)
             {
                 text = formula;
                 baseFontSize = fontSize;
+                this.mark=mark;
             }
 
             public Span ParseRoot()
@@ -202,6 +234,7 @@ namespace HuaZhi
 
                     if (next == '\\')
                     {
+                        int commandStart=index;
                         string command = ReadCommandName(ref index);
                         if (command.Length == 0) return null;
 
@@ -229,7 +262,7 @@ namespace HuaZhi
                                     if (precededByFactor) TrimTrailingPlainSpace(plain);
                                     FlushPlain(plain, result.Inlines);
                                     if (precededByFactor) result.Inlines.Add(new Run("·"));
-                                    AppendWrapped(result.Inlines, FormatFraction(num, den, fontSize), wrapAfterDivision);
+                                    AppendWrapped(result.Inlines, FormatFraction(num, den, fontSize,commandStart,command.Length+1), wrapAfterDivision);
                                     if (brackets.Count == 0) hasOuterFrac = true;
                                 }
                                 else
@@ -239,7 +272,7 @@ namespace HuaZhi
                                     if (precededByFactor) TrimTrailingPlainSpace(plain);
                                     FlushPlain(plain, result.Inlines);
                                     if (precededByFactor) result.Inlines.Add(new Run("·"));
-                                    AppendSqrt(result.Inlines, body, fontSize);
+                                    AppendSqrt(result.Inlines, body, fontSize,commandStart);
                                     if (brackets.Count == 0) hasOuterSqrt = true;
                                 }
                                 if (FollowedByFactor(index, stopAtBrace))
@@ -262,7 +295,7 @@ namespace HuaZhi
                                 if (precededByFactor) TrimTrailingPlainSpace(plain);
                                 FlushPlain(plain, result.Inlines);
                                 if (precededByFactor) result.Inlines.Add(new Run("·"));
-                                AppendSum(result.Inlines, lower, upper, fontSize);
+                                AppendSum(result.Inlines, lower, upper, fontSize,commandStart);
                                 if (brackets.Count == 0) hasOuterSum = true;
                                 prevNonSpaceCanEndFactor = false;
                             }
@@ -280,6 +313,7 @@ namespace HuaZhi
                         if (!TakeNode()) return null;
                         bool symIsOp = IsOperatorText(symbol);
                         if (brackets.Count == 0 && seenContent && prevHadWhitespace) hasSpace = true;
+                        if (mark!=null) mark.Track(commandStart,index,plain);
                         plain.Append(symbol);
                         if (brackets.Count == 0)
                         {
@@ -300,6 +334,7 @@ namespace HuaZhi
                     if (!IsAtomChar(next) && !char.IsWhiteSpace(next) && !isOperator && "-(),.[]|".IndexOf(next) < 0)
                         return null;
 
+                    if (mark!=null) mark.Track(index,index+1,plain);
                     if (next == '(' || next == '[')
                     {
                         if (brackets.Count >= MaxDepth) return null;
@@ -396,11 +431,20 @@ namespace HuaZhi
                     symbol == "≈" || symbol == "∈" || symbol == "→" || symbol == "←";
             }
 
-            static void FlushPlain(StringBuilder plain, List<Inline> target)
+            void FlushPlain(StringBuilder plain, List<Inline> target)
             {
                 if (plain.Length == 0) return;
-                target.Add(new Run(plain.ToString()));
+                var run=new Run(plain.ToString());
+                if (mark!=null) mark.Bind(plain,run);
+                target.Add(run);
                 plain.Clear();
+            }
+
+            Run Symbol(string text, double size, int start, int length)
+            {
+                var run=new Run(text) { FontSize=size };
+                if (mark!=null) mark.Track(start,start+length,null,run);
+                return run;
             }
 
             string ReadCommandName(ref int index)
@@ -436,14 +480,20 @@ namespace HuaZhi
 
                 if (text[index] == '\\')
                 {
+                    int begin=index;
                     string symbol;
                     if (!Symbols.TryGetValue(ReadCommandName(ref index), out symbol)) return null;
-                    return new Run(symbol) { FontSize = scriptSize, BaselineAlignment = align };
+                    var run=Symbol(symbol,scriptSize,begin,index-begin);
+                    run.BaselineAlignment=align;
+                    return run;
                 }
                 if (text[index] != '{')
                 {
                     if (!IsAsciiWord(text[index])) return null;
-                    return new Run(text[index++].ToString()) { FontSize = scriptSize, BaselineAlignment = align };
+                    var run=Symbol(text[index].ToString(),scriptSize,index,1);
+                    index++;
+                    run.BaselineAlignment=align;
+                    return run;
                 }
 
                 index++;
@@ -456,8 +506,10 @@ namespace HuaZhi
                     char ch = text[index];
                     if (ch == '\\')
                     {
+                        int begin=index;
                         string symbol;
                         if (!Symbols.TryGetValue(ReadCommandName(ref index), out symbol)) return null;
+                        if (mark!=null) mark.Track(begin,index,content);
                         content.Append(symbol);
                         hasToken = true;
                         continue;
@@ -466,6 +518,7 @@ namespace HuaZhi
                     if (ch == '(' || ch == '[') brackets.Push(ch == '(' ? ')' : ']');
                     else if (ch == ')' || ch == ']') { if (brackets.Count == 0 || brackets.Pop() != ch) return null; }
                     else if (!IsAtomChar(ch) && "+-*/=<>.,".IndexOf(ch) < 0 && !char.IsWhiteSpace(ch)) return null;
+                    if (mark!=null) mark.Track(index,index+1,content);
                     content.Append(ch);
                     if (!char.IsWhiteSpace(ch)) hasToken = true;
                     index++;
@@ -473,7 +526,9 @@ namespace HuaZhi
                 if (brackets.Count != 0 || !hasToken || index == start || index >= text.Length || text[index] != '}') return null;
                 index++;
                 var span = new Span { FontSize = scriptSize, BaselineAlignment = align };
-                span.Inlines.Add(new Run(content.ToString()));
+                var script=new Run(content.ToString());
+                if (mark!=null) mark.Bind(content,script);
+                span.Inlines.Add(script);
                 return span;
             }
 
@@ -500,27 +555,27 @@ namespace HuaZhi
                 if (wrap) target.Add(new Run(")"));
             }
 
-            static List<Inline> FormatFraction(ParseResult numerator, ParseResult denominator, double fontSize)
+            List<Inline> FormatFraction(ParseResult numerator, ParseResult denominator, double fontSize, int start, int length)
             {
                 var target = new List<Inline>();
                 bool wrapNum = !numerator.WrappedInParens && !numerator.IsSimpleAtom && !numerator.IsSimpleRadical;
                 bool wrapDen = !denominator.WrappedInParens && !denominator.IsSimpleAtom;
                 AppendWrapped(target, numerator.Inlines, wrapNum);
-                target.Add(new Run(FractionSlash) { FontSize = fontSize });
+                target.Add(Symbol(FractionSlash,fontSize,start,length));
                 AppendWrapped(target, denominator.Inlines, wrapDen);
                 return target;
             }
 
-            static void AppendSqrt(List<Inline> target, ParseResult body, double fontSize)
+            void AppendSqrt(List<Inline> target, ParseResult body, double fontSize, int start)
             {
-                target.Add(new Run("√") { FontSize = fontSize });
+                target.Add(Symbol("√",fontSize,start,5));
                 bool wrap = !body.WrappedInParens && (!body.IsSimpleAtom || body.HasTopLevelSuperscript);
                 AppendWrapped(target, body.Inlines, wrap);
             }
 
-            static void AppendSum(List<Inline> target, Inline lower, Inline upper, double fontSize)
+            void AppendSum(List<Inline> target, Inline lower, Inline upper, double fontSize, int start)
             {
-                target.Add(new Run("∑") { FontSize = fontSize * 1.12 });
+                target.Add(Symbol("∑",fontSize*1.12,start,4));
                 if (lower != null) target.Add(lower);
                 if (upper != null) target.Add(upper);
                 if (lower != null || upper != null) target.Add(new Run(" "));
