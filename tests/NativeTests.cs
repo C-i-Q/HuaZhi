@@ -261,6 +261,7 @@ namespace HuaZhi
             transcriptSources();
             transcriptScrolling();
             ReadAndQuoteInWindow();
+            focusAtCompletion();
             bool customChecked = false;
             foreach (int key in new[] { 27, 13, 13 })
             {
@@ -314,6 +315,8 @@ namespace HuaZhi
                 finally { answer.View.Close(); }
             }
             CheckSettingsActions();
+            heldPickerEscape();
+            heldPickerEnter();
             CheckSettingsKeyEntry();
             CheckShortcutActions();
             heldFetch();
@@ -380,6 +383,85 @@ namespace HuaZhi
                     finally { w.Close(); }
                 }
             }
+        }
+
+        static void focusAtCompletion()
+        {
+            using (var stream=new PausedAnswerStream(ResponseDelta("打印队列。"),ResponseEnd))
+            {
+                var http=new EndpointStub { Reply=n=>n==1 ? StreamReply(stream) : StreamResult(ResponseDelta("意外的请求")+ResponseEnd) };
+                using (var chat=new Chat(http))
+                {
+                    var panel=new AnswerWindow(Responses(),chat,()=>{});
+                    var w=panel.View;
+                    try
+                    {
+                        panel.ShowNear(new Rectangle(36,42,120,45));
+                        panel.Begin(new Bitmap(34,25));
+                        var pin=Field<Button>(w,"Pin");
+                        var question=Field<TextBox>(w,"Question");
+                        PumpUntil(()=>question.IsKeyboardFocused && TranscriptText(w).Contains("打印队列"));
+                        question.Text="还没写完的草稿";
+                        pin.Focus();
+                        PumpUntil(()=>pin.IsKeyboardFocused);
+                        stream.Resume();
+                        WaitForAnswer(w);
+                        Console.WriteLine("Reply finished: pin focus={0}, draft focus={1}.",pin.IsKeyboardFocused,question.IsKeyboardFocused);
+                        Equal(true,pin.IsKeyboardFocused);
+                        var handle=new WindowInteropHelper(w).Handle;
+                        PostMessage(handle,0x100,(IntPtr)13,(IntPtr)1);
+                        PostMessage(handle,0x101,(IntPtr)13,(IntPtr)0xc0000001L);
+                        PumpUntil(()=>w.Topmost || http.Calls>1);
+                        Equal(true,w.Topmost);
+                        Equal(1,http.Calls);
+                        Equal("还没写完的草稿",question.Text);
+                        Console.WriteLine("Answer completion: Enter activates the focused pin and preserves the draft.");
+                    }
+                    finally { w.Close(); }
+                }
+            }
+        }
+
+        static void heldPickerEnter() { CheckHeldPickerKey(13); }
+        static void heldPickerEscape() { CheckHeldPickerKey(27); }
+
+        static void CheckHeldPickerKey(int key)
+        {
+            var stub=new CatalogStub { Reply=()=>JsonResult(ModelData) };
+            Settings saved=null;
+            var editor=new SettingsWindow(Config(),s=>saved=s,new SettingsClient(stub));
+            editor.ShowNear(null);
+            var w=editor.View;
+            try
+            {
+                var hwnd=new WindowInteropHelper(w).Handle;
+                var model=Field<TextBox>(w,"Model");
+                model.Text="my-draft";
+                Click(w,"FetchModels");
+                var filter=Field<TextBox>(w,"Filter");
+                PumpUntil(()=>filter.IsKeyboardFocused);
+                filter.Text="mini";
+                bool released=false;
+                w.AddHandler(System.Windows.Input.Keyboard.PreviewKeyUpEvent,new System.Windows.Input.KeyEventHandler((s,e)=>released=true),true);
+                PostMessage(hwnd,0x100,(IntPtr)key,(IntPtr)1);
+                PostMessage(hwnd,0x100,(IntPtr)key,(IntPtr)0x40000001);
+                PostMessage(hwnd,0x101,(IntPtr)key,(IntPtr)0xc0000001L);
+                PumpUntil(()=>released || !w.IsVisible);
+                Console.WriteLine("Held key {0}: window visible={1}, saved={2}, released={3}.",key,w.IsVisible,saved!=null,released);
+                Equal(true,w.IsVisible);
+                Equal(null,saved);
+                Equal(false,Field<Grid>(w,"Picker").IsVisible);
+                Equal(key==13 ? "demo-vision-mini" : "my-draft",model.Text);
+                Equal(true,model.IsKeyboardFocused);
+                PostMessage(hwnd,0x100,(IntPtr)key,(IntPtr)1);
+                PostMessage(hwnd,0x101,(IntPtr)key,(IntPtr)0xc0000001L);
+                PumpUntil(()=>!w.IsVisible);
+                Equal(key==13,saved!=null);
+                if (saved!=null) Equal("demo-vision-mini",saved.Model);
+                Equal(1,stub.Calls);
+                Console.WriteLine("Model picker: held {0} handled once; fresh press accepted.",key==13 ? "Enter" : "Escape");
+            }
+            finally { if (w.IsVisible) w.Close(); }
         }
 
         static void heldFetch()

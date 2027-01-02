@@ -22,6 +22,7 @@ namespace HuaZhi
         Rectangle fittedWork;
         Point grab;
         bool dragging, positioning;
+        Rectangle grabbedImage, grabbedPanel;
         HwndSource panelSource;
         Rectangle panelOrigin, imageOrigin, lastPanel;
         Rectangle[] dragDisplays;
@@ -120,6 +121,7 @@ namespace HuaZhi
             panelOrigin = Rectangle.Empty;
             dragDisplays = null;
             moving = sizing = false;
+            if (dragging) { dragging=false; Capture=false; }
             companion = panel;
             fitPanel = fit;
             fittedWork = panel == IntPtr.Zero ? Rectangle.Empty : Screen.FromHandle(panel).WorkingArea;
@@ -189,6 +191,8 @@ namespace HuaZhi
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
             grab = e.Location;
+            grabbedImage=Bounds;
+            grabbedPanel=PanelBounds();
             dragging = true;
             Capture = true;
         }
@@ -220,7 +224,11 @@ namespace HuaZhi
                 double scale = GetDpiForMonitor(MonitorFromPoint(center,2),0,out dpi,out dpiY)==0 ? dpi / 96.0 : 1.0;
                 panel.Size = fitPanel(work,actual,scale,out finish);
             }
-            var linked = RegionMath.Follow(Bounds, next, panel, work);
+            // The opposite side may fit better near an edge. That temporary placement
+            // must not replace the offset the user started this gesture with.
+            bool anchored=dragging && !grabbedPanel.IsEmpty;
+            if (anchored) panel.Location=grabbedPanel.Location;
+            var linked = RegionMath.Follow(anchored ? grabbedImage : Bounds, next, panel, work);
             // Submit both moves in a single update. Leave keyboard focus and Z order intact.
             uint panelFlags = linked.Size == actual ? MoveOnly : KeepOrder;
             bool moved = false;

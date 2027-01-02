@@ -76,6 +76,38 @@ namespace HuaZhi
             Console.WriteLine("Bidirectional drag: {0} offset, edge, resize and focus verified.",panel.GetType().Name);
         }
 
+        static void CheckPictureRoundTrip(PanelWindow panel, Rectangle work)
+        {
+            var image=panel.Preview;
+            var origin=image.Bounds;
+            var w=panel.View;
+            var start=WindowBounds(w);
+            if (work.Width<2*start.Width+image.Width+120) return;
+            // Both sides must fit at the starting position. Otherwise a second avoidance
+            // would accidentally restore the correct side even without a drag origin.
+            var middle=Translate(origin,work.Left+(work.Width-origin.Width)/2-origin.X,0);
+            image.MoveTogether(middle,work);
+            var centered=WindowBounds(w);
+            Equal(true,centered.Left>=middle.Right);
+            var focus=System.Windows.Input.Keyboard.FocusedElement;
+            int dx=work.Right-middle.Right-12;
+            SendMessage(image.Handle,0x201,(IntPtr)1,(IntPtr)(20*65536+30));
+            try
+            {
+                SendMessage(image.Handle,0x200,(IntPtr)1,(IntPtr)(20*65536+30+dx));
+                Equal(true,WindowBounds(w).Right<=image.Left);
+                SendMessage(image.Handle,0x200,(IntPtr)1,(IntPtr)((20<<16)|((30-dx)&0xffff)));
+                Equal(middle,image.Bounds);
+                Console.WriteLine("Image round trip: panel {0} -> {1}",centered,WindowBounds(w));
+                Equal(centered,WindowBounds(w));
+                Equal(focus,System.Windows.Input.Keyboard.FocusedElement);
+            }
+            finally { SendMessage(image.Handle,0x202,IntPtr.Zero,(IntPtr)(20*65536+30)); }
+            image.MoveTogether(origin,work);
+            Equal(start,WindowBounds(w));
+            Console.WriteLine("Image drag: {0} returned to its original side in one gesture.",panel.GetType().Name);
+        }
+
         // Additional native check when two work areas are available. No display settings are changed.
         static void CheckAcrossDisplays(PanelWindow panel, Rectangle home)
         {
@@ -151,6 +183,7 @@ namespace HuaZhi
                         var input = Field<System.Windows.Controls.TextBox>(panel.View,panel == prompt ? "Input" : "Question");
                         PumpUntil(()=>input.IsKeyboardFocused);
                         CheckPanelDrag(panel,work);
+                        CheckPictureRoundTrip(panel,work);
                         CheckAcrossDisplays(panel,work);
                         Equal(panel == prompt ? 0 : 1,http.Calls);
                         if (panel==answer) Equal(true,http.Request.Contains(original));

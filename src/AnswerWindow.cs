@@ -458,7 +458,10 @@ namespace HuaZhi
                 restoredQuestion = true;
             }
             RefreshInput();
-            if (question.IsEnabled && !question.IsKeyboardFocused && View.IsActive && !output.IsKeyboardFocusWithin && output.Selection.IsEmpty) question.Focus();
+            // Finishing a request must not turn an Enter intended for a still-active
+            // button (for example Pin) into an unexpected submission of a draft.
+            if (question.IsEnabled && View.IsActive && output.Selection.IsEmpty &&
+                (!View.IsKeyboardFocusWithin || View.IsKeyboardFocused || action.IsKeyboardFocused)) question.Focus();
             Error(error);
         }
     }
