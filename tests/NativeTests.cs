@@ -119,6 +119,7 @@ namespace HuaZhi
             {
                 Config().Edit(Service,"demo-vision","Ctrl+Alt+Shift+F10",false,"").Save(path);
                 var before=File.ReadAllBytes(path);
+                File.WriteAllText(Path.Combine(dir,"last-version.txt"),"1.4.0");
                 for (int i=0;i<2;i++)
                 {
                     bool shown=false, started=false;

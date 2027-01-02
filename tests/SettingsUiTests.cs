@@ -521,6 +521,10 @@ namespace HuaZhi
                 Equal(true,ReleaseInfo.RecordVersion(path));
                 Equal(ReleaseInfo.Current.ToString(),File.ReadAllText(seen));
                 Equal(false,ReleaseInfo.RecordVersion(path));
+                File.WriteAllText(seen,"1.4.0");
+                Equal(true,ReleaseInfo.RecordVersion(path));
+                Equal("1.5.0",File.ReadAllText(seen));
+                Equal(false,ReleaseInfo.RecordVersion(path));
                 File.WriteAllText(seen,"1.1.0");
                 Equal(true,ReleaseInfo.RecordVersion(path));
                 Equal(false,ReleaseInfo.RecordVersion(path));

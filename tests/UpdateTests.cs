@@ -18,6 +18,8 @@ namespace HuaZhi
         {
             var original = File.ReadAllBytes("bin/update-test/initial/HuaZhi.exe");
             var next = File.ReadAllBytes("bin/update-test/next/HuaZhi.exe");
+            Equal(new Version(1,4,0,0),System.Reflection.AssemblyName.GetAssemblyName("bin/update-test/initial/HuaZhi.exe").Version);
+            Equal(ReleaseInfo.Current.ToString(),System.Reflection.AssemblyName.GetAssemblyName("bin/update-test/next/HuaZhi.exe").Version.ToString(3));
             foreach (string scenario in new[] { "wrong-version", "locked", "fail-start", "restart" })
             {
                 string token = Guid.NewGuid().ToString("N");

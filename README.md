@@ -2,9 +2,7 @@
 
 **按 `Alt + Q`，框住看不懂的内容，按回车看解释。** 也可以先输入问题，回答后接着追问。
 
-**[下载划知 v1.4.0 · Windows 11 x64](https://github.com/C-i-Q/HuaZhi/releases/download/v1.4.0/HuaZhi-windows-x64-v1.4.0.zip)**　[查看版本说明](https://github.com/C-i-Q/HuaZhi/releases/tag/v1.4.0)
-
-> **开发版预览**：本分支支持拖动浮图或问答窗、引用选文后自己提问，以及对话过长时用原图重新开始。还改进了大选区拖动、跨屏显示和流式回答收尾。上方下载链接仍指向已发布的 v1.4.0。
+**[下载划知 v1.5.0 · Windows 11 x64](https://github.com/C-i-Q/HuaZhi/releases/download/v1.5.0/HuaZhi-windows-x64-v1.5.0.zip)**　[查看版本说明](https://github.com/C-i-Q/HuaZhi/releases/tag/v1.5.0)
 
 ![用划知框选打印队列中的 FIFO，引用“先进先出”继续提问](docs/preview.png)
 
