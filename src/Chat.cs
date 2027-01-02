@@ -157,14 +157,20 @@ namespace HuaZhi
         async Task<string> AnswerAsync(Settings settings, Conversation conversation, string question,
                                        Action<string> chunk, CancellationToken ct, SearchTurn turn)
         {
+            // Resolve once for this attempt: a provider can echo even a short, unrecognisable
+            // credential in a search instruction. Never give the search client the credential.
+            string key = settings.ResolveKey();
+            if (string.IsNullOrEmpty(key)) throw new ChatError("没有可用密钥，请打开设置。");
             string instructions = turn.Instructions(question);
             if (instructions == "")
-                return await RequestAsync(settings,conversation.Messages(settings.Format,question),chunk,ct,turn.Report).ConfigureAwait(false);
+                return await RequestAsync(settings,key,conversation.Messages(settings.Format,question),chunk,ct,turn.Report).ConfigureAwait(false);
 
-            string first = await RequestAsync(settings,conversation.Messages(settings.Format,question,instructions),
+            string first = await RequestAsync(settings,key,conversation.Messages(settings.Format,question,instructions),
                 part => turn.Accept(part,chunk),ct,turn.Report).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             if (!turn.WantsSearch(first,chunk)) return first;
+            if (turn.Query.Replace(" ","").IndexOf(key,StringComparison.OrdinalIgnoreCase)>=0)
+                throw new ChatError("搜索词可能含隐私，已取消联网。请改用简短的公开关键词。");
             turn.Report("正在搜索…");
             var results = await search.FindAsync(turn.Query,ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
@@ -172,16 +178,14 @@ namespace HuaZhi
             var messages = conversation.Messages(settings.Format,question,turn.SummaryRules());
             messages.Add(new { role = "user", content = turn.Evidence() });
             var final = new SearchTurn(false);
-            string answer = await RequestAsync(settings,messages,part => final.Accept(part,chunk),ct,turn.Report).ConfigureAwait(false);
+            string answer = await RequestAsync(settings,key,messages,part => final.Accept(part,chunk),ct,turn.Report).ConfigureAwait(false);
             if (final.WantsSearch(answer,chunk)) throw new ChatError("已有结果不足以核实，请换个关键词重试。");
             return answer;
         }
 
-        async Task<string> RequestAsync(Settings settings, List<object> messages,
+        async Task<string> RequestAsync(Settings settings, string key, List<object> messages,
                                         Action<string> chunk, CancellationToken ct, Action<string> report)
         {
-            string key = settings.ResolveKey();
-            if (string.IsNullOrEmpty(key)) throw new ChatError("没有可用密钥，请打开设置。");
             var payload = new Dictionary<string, object> { { "model", settings.Model }, { "stream", true } };
             if (settings.Format == ApiFormat.Responses)
             {

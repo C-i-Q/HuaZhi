@@ -39,18 +39,24 @@ namespace HuaZhi
         public void Dispose() { client.Dispose(); }
 
         static readonly Regex Sensitive = new Regex(
-            @"[\r\n@:/\\=]|[\p{Cc}\p{Cf}]|(?:\d[ .-]*){7,}|(?:\d{1,3}\.){3}\d{1,3}|[a-z0-9_-]{24,}|\b(?:sk-|gh[pousr]_|bearer\b|api[ _-]?key|token\b|password|cookie\b|secret\b)|身份证|验证码|密码|密钥|手机号|银行卡|学号|家庭住址|收货地址|病历|电子邮箱|私钥|聊天记录",
+            @"[\r\n@:/\\=]|[\p{Cc}\p{Cf}]|(?:\d[ .-]*){7,}|[a-z0-9_-]{24,}|(?<![a-z0-9])(?:bearer\b|api[ _-]?key|token\b|password|cookie\b|secret\b)|密码|密钥|电子邮箱",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        static readonly Regex PrivateData = new Regex(
+            @"身份证|验证码|私钥|手机号|银行卡|学号|家庭住址|收货地址|病历|聊天记录|\S@\S|\d{7,}|" +
+            @"\d{3,4}[ -]+\d{3,4}[ -]+\d{4}|(?:\d{1,3}\.){3}\d{1,3}|(?:路|街|巷|弄|小区)\s*\d{1,6}\s*(?:号|栋|幢|室)|" +
+            @"(?<![a-z0-9])(?:sk-|bearer\s|gh[pousr]_)|(?:密钥|密码|password|token|api[ _-]?key)\s*[:：=]",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public static bool ContainsPrivateData(string question)
         {
-            return Regex.IsMatch(question, @"身份证|验证码|私钥|手机号|银行卡|学号|家庭住址|收货地址|病历|聊天记录|\S+@\S+|\d{7,}|\b(?:sk-|bearer\s|gh[pousr]_)|(?:密钥|密码|password|token|api[ _-]?key)\s*[:：=]",RegexOptions.IgnoreCase);
+            return PrivateData.IsMatch(question);
         }
 
         public static bool SafeQuery(string query)
         {
             return !string.IsNullOrWhiteSpace(query) && query.Length <= 60 &&
-                !Sensitive.IsMatch(query) && Regex.IsMatch(query,@"\A[\p{L}\p{Nd} .+#·()（）-]+\z") &&
+                !ContainsPrivateData(query) && !Sensitive.IsMatch(query) && Regex.IsMatch(query,@"\A[\p{L}\p{Nd} .+#·()（）-]+\z") &&
                 Regex.IsMatch(query,@"\p{L}") && Regex.Matches(query,@"\S+").Count <= 9;
         }
 
@@ -113,11 +119,14 @@ namespace HuaZhi
             return value.Length > max ? value.Substring(0,max) : value;
         }
 
-        static bool Related(string query, string text)
+        static bool Related(string query, string title, string excerpt, string host)
         {
             // RSS can return generic or unrelated trending results. Require a topic match.
             string key = Regex.Replace(query.ToLowerInvariant(),@"最新|今天|今日|目前|现在|官网|官方网站|消息|新闻|版本|价格|查询|含义|是什么|什么意思|\b(?:latest|news|official|current|release|version|today)\b", " ");
             if (string.IsNullOrWhiteSpace(key)) key = query;
+            key = key.Trim();
+            if (key.Length==1 && key[0]>=0x3400 && key[0]<=0x9fff) return title.Contains(key);
+            string text = title+" "+excerpt+" "+host;
             foreach (Match m in Regex.Matches(key,@"[a-zA-Z][a-zA-Z0-9+#-]*|[\u3400-\u9fff]+|[\p{L}]{2,}"))
             {
                 string word=m.Value;
@@ -143,7 +152,7 @@ namespace HuaZhi
                 if (!PublicLink(item["link"].InnerText.Trim(),out link)) continue;
                 string title=Plain(item["title"].InnerText,110);
                 string excerpt=Plain(item["description"].InnerText,340);
-                if (title.Length == 0 || excerpt.Length == 0 || !Related(query,title+" "+excerpt+" "+link.IdnHost)) continue;
+                if (title.Length == 0 || excerpt.Length == 0 || !Related(query,title,excerpt,link.IdnHost)) continue;
                 if (!seen.Add(link.GetLeftPart(UriPartial.Query))) continue;
                 sources.Add(new WebSource(title,excerpt,link));
                 if (sources.Count == 4) break;

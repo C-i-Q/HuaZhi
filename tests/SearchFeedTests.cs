@@ -45,6 +45,16 @@ namespace HuaZhi
             Equal("last", found[1].Snippet);
         }
 
+        static void TestSearchSingleChineseTermRequiresATitleMatch()
+        {
+            var feed = SearchFeed(SearchEntry("熵是什么", "https://one.example.org/entry", "热力学概念"),
+                SearchEntry("今天的天气", "https://two.example.org/news", "推荐阅读：熵"));
+            var found = WebSearch.Parse(feed,"熵 含义");
+            Equal(1,found.Count);
+            Equal("熵是什么",found[0].Title);
+            Equal(0,WebSearch.Parse(feed,"熵 Python").Count);
+        }
+
         static void TestSearchAcceptsOnlyPublicHttps()
         {
             string[] good = { "https://one.example.org/python", "https://Two.Example.ORG/python" };

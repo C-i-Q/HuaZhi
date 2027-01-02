@@ -93,6 +93,80 @@ namespace HuaZhi
             }
         }
 
+        static void TestDecliningALookupTakesPriorityOverCurrentFacts()
+        {
+            foreach (string q in new[]{"不要查官网，解释 Python 最新版本这几个字", "不必联网，看图回答", "无须上网查一下",
+                "请勿搜索，翻译这句话", "别再去查资料了", "只根据截图回答", "仅凭选区解释", "不用调用搜索工具",
+                "Don't use the web", "Do not look it up online", "Explain without browsing the internet", "No online search please"})
+            {
+                var http = new EndpointStub { Reply=n=>n==1 ? Chunks("<search>Python release</search>") : Chunks("汇总") };
+                var feed = new FeedStub();
+                using (var chat = new Chat(http,feed))
+                {
+                    chat.SendAsync(Config(),new Conversation(SampleUri),q,s=>{},CancellationToken.None,new SearchTurn(true)).GetAwaiter().GetResult();
+                    Equal(0,feed.Calls);
+                    Equal(1,http.Calls);
+                }
+            }
+        }
+
+        static void TestSearchScreensSeparatedNumbersAndAddressesIncludingQuotes()
+        {
+            foreach (var material in new[]{"联系 138 0000 1234", "联系 010-2345-6789", "住在青样路88号", "内网 10.1.2.3"})
+            {
+                const string written="请联网查一下";
+                var http = new EndpointStub { Reply=n=>n==1 ? Chunks("<search>Python release</search>") : Chunks("汇总") };
+                var feed = new FeedStub();
+                using (var chat = new Chat(http,feed))
+                    chat.SendAsync(Config(),new Conversation(SampleUri),Conversation.QuotedQuestion(written,material),
+                        s=>{},CancellationToken.None,new SearchTurn(true,null,written)).GetAwaiter().GetResult();
+                Equal(0,feed.Calls);
+                Equal(false,WebSearch.SafeQuery(material));
+            }
+            Equal(false,WebSearch.SafeQuery("查询sk-sample"));
+            Equal(true,WebSearch.SafeQuery("Python 3.14.1 新功能"));
+        }
+
+        static void TestShortCredentialEchoIsNeverForwardedForLookup()
+        {
+            const string sample="DemoFixture-xy";
+            foreach (var options in new[]{Config(),Responses()})
+            foreach (var echo in new[]{"DemoFixture-xy", "Demo Fixture-xy"})
+            {
+                string a="<search>Python "+echo.Substring(0,6), b=echo.Substring(6)+"</search>";
+                var http = new EndpointStub { Reply=n=>options.Format==ApiFormat.Responses ?
+                    StreamResult(ResponseDelta(a)+ResponseDelta(b)+ResponseEnd) : Chunks(a,b) };
+                var feed = new FeedStub();
+                var shown = new StringBuilder();
+                using (var chat = new Chat(http,feed))
+                {
+                    var settings=options.Edit(Service,"demo-vision","Alt+Q",false,sample);
+                    try { chat.SendAsync(settings,new Conversation(SampleUri),"联网查一下 Python",s=>shown.Append(s),
+                        CancellationToken.None,new SearchTurn(true)).GetAwaiter().GetResult(); throw new Exception(); }
+                    catch (ChatError e) { Equal(false,e.Message.Contains(sample) || e.Message.Contains(echo)); }
+                    Equal(0,feed.Calls);
+                    Equal(1,http.Calls);
+                    Equal(0,shown.Length);
+                }
+            }
+        }
+
+        static void TestExplainingALabelCanStreamWithoutClaimingVerification()
+        {
+            var http = new EndpointStub { Reply=n=>Chunks("指最近发布的版本。") };
+            var feed = new FeedStub();
+            using (var chat = new Chat(http,feed))
+            {
+                foreach (var q in new[]{"“最新版本”是什么意思？", "解释一下实时汇率这个概念", "把最新消息翻译成英文"})
+                    Equal("指最近发布的版本。",chat.SendAsync(Config(),new Conversation(SampleUri),q,s=>{},
+                        CancellationToken.None,new SearchTurn(true)).GetAwaiter().GetResult());
+                foreach (var q in new[]{"联网查一下最新版本并解释变化", "查官网，Python 最新版本是多少？", "今天的天气如何？"})
+                    Throws<ChatError>(()=>chat.SendAsync(Config(),new Conversation(SampleUri),q,s=>{},
+                        CancellationToken.None,new SearchTurn(true)).GetAwaiter().GetResult());
+                Equal(0,feed.Calls);
+            }
+        }
+
         static void TestSearchSummaryCannotRequestAnotherLookup()
         {
             var http = new EndpointStub { Reply = n => n == 1 ? Chunks("<search>Python release</search>") : Chunks("<sea","rch>private</search>") };

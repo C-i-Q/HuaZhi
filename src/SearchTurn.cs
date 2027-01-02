@@ -36,15 +36,28 @@ namespace HuaZhi
             Report("正在核对来源…");
         }
 
+        static readonly Regex DeclinesSearch = new Regex(
+            @"(?:不需要|不要|不用|无需|无须|不必|请勿|别|禁止|不许|不)\s*(?:再|去|使用|调用|通过|在)?\s*(?:去)?(?:联网|上网|搜|查|网上查|网上搜|网络搜索|网页搜索)|" +
+            @"(?:仅|只)(?:看|凭|根据|基于)(?:这张|这段|原)?(?:截图|选区|图片|图)|" +
+            @"\b(?:do not|don['’]t|never|without|no)\s+(?:(?:use|using|the|online)\s+)*(?:web\b|internet\b|search|brows|look (?:it )?up online)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        static bool RequiresSearch(string intent)
+        {
+            if (Regex.IsMatch(intent,@"^\s*联网\s*$|(?<![互物车])联网(?:帮我|给我)?\s*(查|搜|核实|核对|查询|确认|看)|上网查|搜一下|搜索一下|查一下|查官网|search the web|look (it )?up online",RegexOptions.IgnoreCase))
+                return true;
+            // A label such as “最新版本” can itself be the phrase the reader wants translated.
+            return Regex.IsMatch(intent,@"最新(消息|版本|版|价格|动态|进展|发布)|今天的(天气|新闻)|实时(天气|价格|汇率|行情)") &&
+                !Regex.IsMatch(intent,@"什么意思|什么含义|这个词|这个概念|怎么翻译|翻译成|怎么读");
+        }
+
         public string Instructions(string question)
         {
             // Privacy covers the entire message. Only the user's own words can require or
             // decline a search; text quoted from an answer is reading material.
             string intent = writtenQuestion ?? question;
-            if (!Enabled || WebSearch.ContainsPrivateData(question) || Regex.IsMatch(intent,
-                @"(不需要|不要|不用|无需|别|禁止|不许|不)(再|去|使用)?\s*(联网|上网|搜|查网|网上查|网络搜索)|仅[看凭]图|只看图|(?:do not|don't|never) (?:use )?(?:web|search|browse)|no web",
-                RegexOptions.IgnoreCase)) return "";
-            required = Regex.IsMatch(intent,@"^\s*联网\s*$|(?<![互物车])联网(?:帮我|给我)?\s*(查|搜|核实|核对|查询|确认|看)|上网查|搜一下|搜索一下|查一下|查官网|最新(消息|版本|版|价格|动态|进展|发布)|今天的(天气|新闻)|实时(天气|价格|汇率|行情)|search the web|look (it )?up online",RegexOptions.IgnoreCase);
+            if (!Enabled || WebSearch.ContainsPrivateData(question) || DeclinesSearch.IsMatch(intent)) return "";
+            required = RequiresSearch(intent);
             return "\n今天是" + DateTime.Now.ToString("yyyy-MM-dd") + "。你可以通过应用检索公开网页。" +
                 "普通概念、常见词、翻译、计算和代码理解直接按前述规则回答。遇到时效信息（近期新闻、实时价格、当前版本）、陌生实体、冷门词、新梗、无法确定的公开事实或用户要求查证，先搜索。" +
                 "需要搜索时整条回复只能是 <search>公开关键词</search>，不写解释、代码块或前言。用2至5个短关键词，空格分开，保留关键专名，不带网址或搜索运算符。" +
