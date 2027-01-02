@@ -82,6 +82,30 @@ namespace HuaZhi
             }
         }
 
+        static void TestNarrowDragTileCopiesUnscaledPixelsAtLargeOffsets()
+        {
+            // A long, thin repaint is far from the backing bitmap's origin. A solid page
+            // hides interpolation errors; give adjacent pixels completely different values.
+            using (var page=new Bitmap(2560,1440,PixelFormat.Format32bppRgb))
+            using (var output=new Bitmap(32,160))
+            {
+                using (var g=Graphics.FromImage(page))
+                using (var brush=new System.Drawing.Drawing2D.HatchBrush(System.Drawing.Drawing2D.HatchStyle.SmallCheckerBoard,Color.Blue,Color.Yellow))
+                    g.FillRectangle(brush,0,0,page.Width,page.Height);
+                foreach (var clip in new[]{new Rectangle(2339,1142,27,147),new Rectangle(2332,118,28,154)})
+                {
+                    using (var g=Graphics.FromImage(output))
+                    {
+                        g.TranslateTransform(-clip.X,-clip.Y);
+                        OverlayArt.Draw(g,page,clip,new Rectangle(2,2,2530,1420),1.5f);
+                    }
+                    for (int y=0;y<clip.Height;y++)
+                    for (int x=0;x<clip.Width;x++)
+                        Equal(page.GetPixel(clip.Left+x,clip.Top+y).ToArgb(),output.GetPixel(x,y).ToArgb());
+                }
+            }
+        }
+
         static void TestOverlayIsComposedBeforeItBecomesVisible()
         {
             var bounds = new Rectangle(-200, 0, 1366, 768);

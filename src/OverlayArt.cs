@@ -42,7 +42,12 @@ namespace HuaZhi
         public static void Draw(Graphics g, Bitmap frame, Rectangle clip, Rectangle area, float scale)
         {
             if (clip.Width <= 0 || clip.Height <= 0) return;
+            // GDI+ can interpolate neighbouring pixels even for 1:1 source rectangles
+            // when a very narrow tile is several thousand pixels from the origin.
+            var interpolation = g.InterpolationMode;
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
             g.DrawImage(frame, clip, clip, GraphicsUnit.Pixel);
+            g.InterpolationMode = interpolation;
             using (var shade = new SolidBrush(Matte))
             {
                 if (area.IsEmpty || !Rectangle.Inflate(area, 8, 8).IntersectsWith(clip))
