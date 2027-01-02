@@ -208,6 +208,54 @@ namespace HuaZhi
                 Equal(pad+"📄队列",Send(chat,Config(),new Conversation(SampleUri),"说明队列",s=>{}));
         }
 
+        static void TestSseKeepsEmptyDataFieldsAndSignificantSpaces()
+        {
+            const string body="data\n\ndata:\r\ndata:  first \r\ndata\r\ndata: second \r\n\r\n";
+            using (var stream=new MemoryStream(Encoding.UTF8.GetBytes(body)))
+            {
+                var events=new EventStream(stream);
+                Equal("",events.Next(CancellationToken.None).GetAwaiter().GetResult());
+                Equal("\n first \n\nsecond ",events.Next(CancellationToken.None).GetAwaiter().GetResult());
+                Equal(null,events.Next(CancellationToken.None).GetAwaiter().GetResult());
+            }
+        }
+
+        static void TestSseSeparatesAnUnterminatedTailFromCompletedEvents()
+        {
+            foreach (var ending in new[]{"","\n","\r\n","\r"})
+            using (var stream=new MemoryStream(Encoding.UTF8.GetBytes("data: received\n\ndata: unfinished"+ending)))
+            {
+                var events=new EventStream(stream);
+                Equal("received",events.Next(CancellationToken.None).GetAwaiter().GetResult());
+                Equal(null,events.Next(CancellationToken.None).GetAwaiter().GetResult());
+                Equal("unfinished",events.TrailingData);
+                Equal(null,events.Next(CancellationToken.None).GetAwaiter().GetResult());
+                Equal(null,events.TrailingData);
+            }
+        }
+
+        static void TestGatewayClosingAfterFinalJsonKeepsOnlyVerifiedCompletions()
+        {
+            var http=new EndpointStub();
+            using (var chat=new Chat(http))
+            foreach (var options in new[]{Config(),Responses()})
+            foreach (var ending in new[]{"","\n","\r\n"})
+            {
+                var shown=new StringBuilder();
+                string first=options.Format==ApiFormat.Responses ? ResponseDelta("前文") :
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"前文\"}}]}\n\n";
+                string end=options.Format==ApiFormat.Responses ? CompletedOutput(MessageOutput("前文末段")) :
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"末段\"},\"finish_reason\":\"stop\"}]}\n\n";
+                http.Reply=n=>StreamResult(first+end.TrimEnd()+ending);
+                Equal("前文末段",Send(chat,options,new Conversation(SampleUri),"解释",s=>shown.Append(s)));
+                Equal("前文末段",shown.ToString());
+                shown.Clear();
+                http.Reply=n=>StreamResult(first.TrimEnd()+ending);
+                Throws<ChatError>(()=>Send(chat,options,new Conversation(SampleUri),"解释",s=>shown.Append(s)));
+                Equal("前文",shown.ToString());
+            }
+        }
+
         static void TestOnlyRetryTransientStatusOnce()
         {
             var http = new EndpointStub { Reply = n => n == 1 ? new HttpResponseMessage((HttpStatusCode)429) : StreamResult(Good) };

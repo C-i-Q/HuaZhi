@@ -308,8 +308,11 @@ namespace HuaZhi
             bool finished = false;
             for (;;)
             {
-                string data = await reader.Next(ct).ConfigureAwait(false);
+                // Some compatible services omit the very last blank line. Still parse
+                // their final JSON, but require the same protocol completion marker.
+                string data = await reader.Next(ct).ConfigureAwait(false) ?? reader.TrailingData;
                 if (data == null) break;
+                data=data.Trim();
                 if (data.Length == 0) continue;
                 if (data == "[DONE]") { finished = format == ApiFormat.ChatCompletions; break; }
                 Frame frame = json.Deserialize<Frame>(data);

@@ -17,6 +17,7 @@ namespace HuaZhi
         readonly Decoder decoder = Encoding.UTF8.GetDecoder();
         int cursor, count;
         bool first=true, afterReturn, ended;
+        public string TrailingData { get; private set; }
 
         public EventStream(Stream source) { stream=source; }
 
@@ -24,6 +25,8 @@ namespace HuaZhi
 
         public async Task<string> Next(CancellationToken ct)
         {
+            TrailingData=null;
+            string single=null;
             StringBuilder line=null, data=null;
             for (;;)
             {
@@ -62,17 +65,27 @@ namespace HuaZhi
                 line=null;
                 if (field.Length==0)
                 {
-                    if (data!=null) return data.ToString().Trim();
-                    if (ended) return null;
+                    string payload=data==null ? single : data.ToString();
+                    // EOF is not an SSE event boundary. Keep the unfinished tail separate
+                    // for gateways which close immediately after a final JSON object.
+                    if (ended) { TrailingData=payload; return null; }
+                    if (payload!=null) return payload;
                     continue;
                 }
-                if (!field.StartsWith("data:",StringComparison.Ordinal)) continue;
-                int offset=field.Length>5 && field[5]==' ' ? 6 : 5;
-                if (data==null) data=new StringBuilder();
-                else if (data.Length>0) data.Append('\n');
-                if (field.Length-offset>Limit-data.Length) throw TooLarge();
-                data.Append(field,offset,field.Length-offset);
-                if (data.Length==6 && data.ToString()=="[DONE]") return "[DONE]";
+                if (field!="data" && !field.StartsWith("data:",StringComparison.Ordinal)) continue;
+                int offset=field.Length==4 ? 4 : field.Length>5 && field[5]==' ' ? 6 : 5;
+                int length=field.Length-offset;
+                if (single==null)
+                {
+                    // The usual single data line needs no aggregate buffer.
+                    if (length>Limit) throw TooLarge();
+                    single=field.Substring(offset);
+                    if (single=="[DONE]") return single;
+                    continue;
+                }
+                if (data==null) data=new StringBuilder(single);
+                if (length>=Limit-data.Length) throw TooLarge(); // include the joining LF
+                data.Append('\n').Append(field,offset,length);
             }
         }
     }
