@@ -9,18 +9,32 @@ namespace HuaZhi
         const float Radius = 10f;
         static readonly Color Matte = Color.FromArgb(47, 16, 30, 40);
 
-        // Include the old and new outlines and any pixels whose brightness changes. Skip
-        // their shared interior so moving an edge does not invalidate the whole selection.
+        static float Diameter(Rectangle box, float scale)
+        {
+            return Math.Min(2 * Radius * Math.Max(1,scale), Math.Min(box.Width,box.Height));
+        }
+
+        // In a drag, one or two edges move. Extend the unchanged interior through the
+        // stationary edges so a horizontal drag only invalidates a narrow vertical strip.
         public static Region Changed(Rectangle oldArea, Rectangle newArea, float scale)
         {
             var bounds = oldArea.IsEmpty ? newArea : newArea.IsEmpty ? oldArea : Rectangle.Union(oldArea, newArea);
-            int pad = (int)Math.Ceiling(2 * scale) + 2;
+            int pad = (int)Math.Ceiling(2 * Math.Max(1,scale)) + 2;
             bounds.Inflate(pad, pad);
             var dirty = new Region(bounds);
             var shared = Rectangle.Intersect(oldArea, newArea);
-            int inset = (int)Math.Ceiling(Radius * scale) + pad;
-            shared.Inflate(-inset, -inset);
-            if (shared.Width > 0 && shared.Height > 0) dirty.Exclude(shared);
+            if (shared.Width<=0 || shared.Height<=0) return dirty;
+
+            // On tiny selections the radius can change even at the fixed corner.
+            float diameter = Diameter(oldArea,scale);
+            if (diameter!=Diameter(newArea,scale)) return dirty;
+            int inset = (int)Math.Ceiling(diameter/2) + pad;
+            var stable = Rectangle.FromLTRB(
+                oldArea.Left==newArea.Left ? bounds.Left : shared.Left+inset,
+                oldArea.Top==newArea.Top ? bounds.Top : shared.Top+inset,
+                oldArea.Right==newArea.Right ? bounds.Right : shared.Right-inset,
+                oldArea.Bottom==newArea.Bottom ? bounds.Bottom : shared.Bottom-inset);
+            if (stable.Width>0 && stable.Height>0) dirty.Exclude(stable);
             return dirty;
         }
 
@@ -38,7 +52,7 @@ namespace HuaZhi
                 }
 
                 float unit = Math.Max(1, scale);
-                float d = Math.Min(2 * Radius * unit, Math.Min(area.Width, area.Height));
+                float d = Diameter(area,scale);
                 var state = g.Save();
                 g.SetClip(clip, CombineMode.Intersect);
                 g.SmoothingMode = SmoothingMode.AntiAlias;

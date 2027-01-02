@@ -23,6 +23,65 @@ namespace HuaZhi
             Equal(false, form.Visible);
         }
 
+        static void TestDragRepaintsMovingEdgesOnly()
+        {
+            var box = Rectangle.FromLTRB(-1600,-400,400,800);
+            foreach (var next in new[] {
+                Rectangle.FromLTRB(-1600,-400,403,800), Rectangle.FromLTRB(-1600,-400,400,795),
+                Rectangle.FromLTRB(-1600,-400,398,804), Rectangle.FromLTRB(-1599,-403,400,800) })
+            using (var dirty = OverlayArt.Changed(box,next,1.5f))
+            {
+                Equal(box.Left!=next.Left,dirty.IsVisible(box.Left,200));
+                Equal(box.Right!=next.Right,dirty.IsVisible(box.Right,200));
+                Equal(box.Top!=next.Top,dirty.IsVisible(-600,box.Top));
+                Equal(box.Bottom!=next.Bottom,dirty.IsVisible(-600,box.Bottom));
+                Equal(false,dirty.IsVisible(-600,200));
+            }
+        }
+
+        static int[] Pixels(Bitmap bitmap)
+        {
+            var bits=bitmap.LockBits(new Rectangle(Point.Empty,bitmap.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+            try
+            {
+                var data=new int[bitmap.Width*bitmap.Height];
+                Marshal.Copy(bits.Scan0,data,0,data.Length);
+                return data;
+            }
+            finally { bitmap.UnlockBits(bits); }
+        }
+
+        static void TestDragDirtyRegionCoversEveryChangedPixelAcrossScales()
+        {
+            var bounds = new Rectangle(0,0,320,222);
+            using (var source = new Bitmap(bounds.Width,bounds.Height))
+            using (var target = new Bitmap(bounds.Width,bounds.Height))
+            {
+                using (var g = Graphics.FromImage(source)) g.Clear(Color.AliceBlue);
+                foreach (float scale in new[]{1f,1.25f,1.5f,1.75f,2.25f,3f,5f})
+                {
+                    var old = Rectangle.Empty;
+                    int[] before = null;
+                    foreach (var next in new[] { Rectangle.Empty, new Rectangle(18,26,262,164),
+                        new Rectangle(18,26,258,164), new Rectangle(18,26,258,176), new Rectangle(18,26,263,167),
+                        new Rectangle(21,18,260,175), new Rectangle(0,0,281,193), new Rectangle(0,0,20,193),
+                        new Rectangle(0,0,18,193), new Rectangle(0,0,18,8), new Rectangle(10,0,8,8),
+                        new Rectangle(18,8,67,51), new Rectangle(2,8,16,51), Rectangle.Empty })
+                    {
+                        using (var g=Graphics.FromImage(target)) OverlayArt.Draw(g,source,bounds,next,scale);
+                        var after = Pixels(target);
+                        if (before!=null)
+                        using (var dirty=OverlayArt.Changed(old,next,scale))
+                            for (int i=0; i<after.Length; i++)
+                                if (before[i]!=after[i] && !dirty.IsVisible(i%bounds.Width,i/bounds.Width))
+                                    throw new Exception("Missed pixel at " + i%bounds.Width + "," + i/bounds.Width + " scale " + scale);
+                        old=next;
+                        before=after;
+                    }
+                }
+            }
+        }
+
         static void TestOverlayIsComposedBeforeItBecomesVisible()
         {
             var bounds = new Rectangle(-200, 0, 1366, 768);
