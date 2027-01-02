@@ -49,6 +49,32 @@ namespace HuaZhi
             }
         }
 
+        static void TestRecoveredFinalTextMatchesTheWindowCopyAndNextQuestion()
+        {
+            const string full="队首任务先打印。";
+            var http=new EndpointStub { Reply=n=>StreamResult(n==1 ? ResponseDelta("队首")+CompletedOutput(MessageOutput(full)) :
+                ResponseDelta("接下来处理第二个。")+ResponseEnd) };
+            using (var chat=new Chat(http))
+            {
+                string copied=null;
+                var panel=new AnswerWindow(Responses(),chat,()=>{},copyText:text=>copied=text);
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(31,24));
+                    WaitForAnswer(w);
+                    Equal(full,TranscriptText(w).Trim());
+                    Click(w,"Copy");
+                    Equal(full,copied);
+                    Field<TextBox>(w,"Question").Text="然后呢？";
+                    Click(w,"Send");
+                    WaitForAnswer(w);
+                    Equal(2,http.Request.Split(new[]{full},StringSplitOptions.None).Length);
+                }
+                finally { w.Close(); }
+            }
+        }
+
         static void TestInterruptedFirstAnswerCanBeRewordedOnSameImage()
         {
             foreach (var options in new[]{Config(),Responses()})

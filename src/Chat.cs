@@ -240,12 +240,16 @@ namespace HuaZhi
             public object error { get; set; }
             public string type { get; set; }
             public object delta { get; set; }
+            public object text { get; set; }
+            public int? output_index { get; set; }
+            public int? content_index { get; set; }
             public ResponseStatus response { get; set; }
         }
         sealed class ResponseStatus
         {
             public string status { get; set; }
             public object error { get; set; }
+            public object[] output { get; set; }
         }
         sealed class Choice
         {
@@ -260,6 +264,7 @@ namespace HuaZhi
         {
             var json = new JavaScriptSerializer { MaxJsonLength = EventStream.Limit };
             var output = new StringBuilder();
+            var parts = format==ApiFormat.Responses ? new ResponseText() : null;
             bool finished = false;
             for (;;)
             {
@@ -271,20 +276,29 @@ namespace HuaZhi
                 if (frame == null || frame.error != null) throw new ChatError("服务端中止了解读，请稍后重试。");
                 string text;
                 bool lengthLimit = false;
-                if (format == ApiFormat.Responses)
+                if (parts!=null)
                 {
-                    // Only deltas carry new text. Done and completed events may repeat the full answer.
-                    if (frame.type == "response.completed")
-                    {
-                        finished = frame.response == null || (frame.response.error == null &&
-                            (frame.response.status == null || frame.response.status == "completed"));
-                        break;
-                    }
                     if (frame.type == "response.incomplete") throw new ChatError("回答被截断，请重试或分段提问。");
                     if (frame.type == "error" || frame.type == "response.failed" || frame.type == "response.cancelled")
                         throw new ChatError("服务端中止了解读，请稍后重试。");
-                    if (frame.type != "response.output_text.delta" && frame.type != "response.refusal.delta") continue;
-                    text = frame.delta as string;
+                    if (frame.type=="response.output_text.done")
+                    {
+                        parts.Done(frame.output_index,frame.content_index,frame.text as string);
+                        continue;
+                    }
+                    if (frame.type=="response.completed")
+                    {
+                        finished = frame.response == null || (frame.response.error == null &&
+                            (frame.response.status == null || frame.response.status == "completed"));
+                        if (!finished) break;
+                        text=parts.Suffix(frame.response==null ? null : frame.response.output,output);
+                    }
+                    else
+                    {
+                        if (frame.type != "response.output_text.delta" && frame.type != "response.refusal.delta") continue;
+                        text=frame.delta as string;
+                        parts.Delta(frame.output_index,frame.content_index,text,frame.type=="response.refusal.delta");
+                    }
                 }
                 else
                 {
