@@ -37,9 +37,11 @@ namespace HuaZhi
         }
 
         static readonly Regex DeclinesSearch = new Regex(
-            @"(?:不需要|不要|不用|无需|无须|不必|请勿|别|禁止|不许|不)\s*(?:再|去|使用|调用|通过|在)?\s*(?:去)?(?:联网|上网|搜|查|网上查|网上搜|网络搜索|网页搜索)|" +
-            @"(?:仅|只)(?:看|凭|根据|基于)(?:这张|这段|原)?(?:截图|选区|图片|图)|" +
-            @"\b(?:do not|don['’]t|never|without|no)\s+(?:(?:use|using|the|online)\s+)*(?:web\b|internet\b|search|brows|look (?:it )?up online)",
+            @"(?:不需要|不要|不用|无需|无须|不必|请勿|(?<![分识区类特级])别|禁止|不许|不)\s*" +
+            @"(?:(?:再|去|使用|用|调用|进行|通过|在|访问|借助|任何|帮我)\s*){0,3}(?:联网|上网|搜|查|检索|网上|互联网|网络|网页|在线查|在线搜)|" +
+            @"(?:仅|只)(?:看|凭|按|根据|基于)(?:这张|这段|原)?(?:截图|选区|图片|图)|" +
+            @"\b(?:do not|don['’]t|never|without|no)\s+(?:(?:use|using|perform|performing|the|a|an|online)\s+){0,4}" +
+            @"(?:web\b|internet\b|search|brows|go(?:ing)? online|look(?:ing)? (?:it )?up\b)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         static bool RequiresSearch(string intent)

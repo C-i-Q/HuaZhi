@@ -97,7 +97,9 @@ namespace HuaZhi
         {
             foreach (string q in new[]{"不要查官网，解释 Python 最新版本这几个字", "不必联网，看图回答", "无须上网查一下",
                 "请勿搜索，翻译这句话", "别再去查资料了", "只根据截图回答", "仅凭选区解释", "不用调用搜索工具",
-                "Don't use the web", "Do not look it up online", "Explain without browsing the internet", "No online search please"})
+                "请勿进行联网查证", "请别用网络搜索", "只按选区内容回答", "不要用搜索引擎", "不要去网上检索", "禁止使用互联网",
+                "Don't use the web", "Do not look it up online", "Explain without browsing the internet", "No online search please",
+                "Do not perform an online search", "Explain without looking it up", "Don't go online"})
             {
                 var http = new EndpointStub { Reply=n=>n==1 ? Chunks("<search>Python release</search>") : Chunks("汇总") };
                 var feed = new FeedStub();
@@ -125,6 +127,46 @@ namespace HuaZhi
             }
             Equal(false,WebSearch.SafeQuery("查询sk-sample"));
             Equal(true,WebSearch.SafeQuery("Python 3.14.1 新功能"));
+        }
+
+        static void TestContactDetailsInTheOriginalQuoteBlockEvenAnUnrelatedSearch()
+        {
+            foreach (string material in new[]{"微信号：examplewx", "WeChat ID: examplewx", "QQ号是 12345", "电话 +1 (202) 555-0123",
+                "(010) 4567 8910", "Authorization: Basic DemoValue", "API key\n= demo-only", "验证码：000000"})
+            {
+                var feed=new FeedStub();
+                var http=new EndpointStub { Reply=n=>n==1 ? Chunks(material) : n==2 ? Chunks("<search>Python release</search>") : Chunks("外部检索") };
+                using (var chat=new Chat(http,feed))
+                {
+                    var panel=new AnswerWindow(Config(),chat,()=>{},null,false);
+                    var w=panel.View;
+                    try
+                    {
+                        panel.Begin(new System.Drawing.Bitmap(28,19));
+                        WaitForAnswer(w);
+                        var output=Field<System.Windows.Controls.RichTextBox>(w,"Output");
+                        output.SelectAll();
+                        Click(w,"Quote");
+                        Field<System.Windows.Controls.CheckBox>(w,"Web").IsChecked=true;
+                        Field<System.Windows.Controls.TextBox>(w,"Question").Text="联网查一下 Python";
+                        Click(w,"Send");
+                        WaitForAnswer(w);
+                        Equal(0,feed.Calls);
+                        Equal(2,http.Calls);
+                    }
+                    finally { w.Close(); }
+                }
+            }
+        }
+
+        static void TestSearchRejectsFormattedContactsAndKeepsPublicTechnicalQueries()
+        {
+            foreach (var phrase in new[]{"微信号 examplewx", "WeChat ID examplewx", "电话 +1 (202) 555-0123", "联系 (010) 4567 8910", "Authorization Basic DemoValue"})
+                Equal(false,WebSearch.SafeQuery(phrase));
+            foreach (string phrase in new[]{"Python 3.14.1 新功能", "C++ 26 标准", "微信 开放平台", "HTTP Authorization 规范", "FIFO 队列"})
+                Equal(true,WebSearch.SafeQuery(phrase));
+            foreach (string question in new[]{"不用解释原理，联网查一下 Python 最新版本", "请查一下微信开放平台文档", "搜索引擎是什么意思", "分别搜索 Python 和 Rust 的官网"})
+                Equal(true,new SearchTurn(true).Instructions(question).Length>0);
         }
 
         static void TestShortCredentialEchoIsNeverForwardedForLookup()

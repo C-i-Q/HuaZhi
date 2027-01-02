@@ -398,7 +398,10 @@ namespace HuaZhi
             Error("");
             Dispatcher ui = View.Dispatcher;
             var stream = delivery = new AnswerStream(ui,Append);
-            var turn = activeTurn = new SearchTurn(web.IsChecked == true, phase => Post(ui, () => {
+            // Check the literal selection as well as the outgoing prompt: JSON escaping
+            // can replace whitespace in a name/value pair with a backslash sequence.
+            bool allowSearch=web.IsChecked==true && (quote==null || !WebSearch.ContainsPrivateData(quote.Text));
+            var turn = activeTurn = new SearchTurn(allowSearch, phase => Post(ui, () => {
                 if (owner.Current(attempt)) { waiting.Text=phase; SetStatus(phase); }
             }),quote==null ? null : quickRequest ? "" : heading);
             Task.Run(async delegate {

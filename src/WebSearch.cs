@@ -44,7 +44,9 @@ namespace HuaZhi
 
         static readonly Regex PrivateData = new Regex(
             @"身份证|验证码|私钥|手机号|银行卡|学号|家庭住址|收货地址|病历|聊天记录|\S@\S|\d{7,}|" +
-            @"\d{3,4}[ -]+\d{3,4}[ -]+\d{4}|(?:\d{1,3}\.){3}\d{1,3}|(?:路|街|巷|弄|小区)\s*\d{1,6}\s*(?:号|栋|幢|室)|" +
+            @"(?:\d{3,4}[ -]+|[(（]\d{2,4}[)）]\s*)\d{3,4}[ -]*\d{4}|(?:\d{1,3}\.){3}\d{1,3}|" +
+            @"(?:路|街|巷|弄|小区)\s*\d{1,6}\s*(?:号|栋|幢|室)|(?:微信号|微信ID|wechat\s*id|QQ号?)(?:\s*[:：=是]|\s+[a-z0-9])|" +
+            @"(?:authorization|cookie|x-api-key)\s*[:：=]|authorization\s+(?:basic|bearer)\b|" +
             @"(?<![a-z0-9])(?:sk-|bearer\s|gh[pousr]_)|(?:密钥|密码|password|token|api[ _-]?key)\s*[:：=]",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
