@@ -273,5 +273,109 @@ namespace HuaZhi
                 finally { w.Close(); }
             }
         }
+
+        static void TestQuoteEarlierSuccessAfterInterruptedFollowUp()
+        {
+            foreach (var options in new[]{Config(),Responses()})
+            foreach (bool retry in new[]{false,true})
+            {
+                bool responses=options.Format==ApiFormat.Responses;
+                var http=new EndpointStub { Reply=n=>{
+                    if (n==2) return BrokenReply(responses ? ResponseDelta("未完成片段") :
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"未完成片段\"}}]}\n\n");
+                    var text=n==1 ? "第一项先处理。先进先出。" : "新回答";
+                    return responses ? StreamResult(ResponseDelta(text)+ResponseEnd) : Chunks(text);
+                } };
+                using (var chat=new Chat(http))
+                {
+                    var panel=new AnswerWindow(options,chat,()=>{});
+                    var w=panel.View;
+                    var input=Field<TextBox>(w,"Question");
+                    try
+                    {
+                        panel.Begin(new Bitmap(34,25));
+                        WaitForAnswer(w);
+                        AttachWords(w,"第一项");
+                        input.Text="原来的问题";
+                        Click(w,"Send");
+                        PumpUntil(()=>Field<TextBlock>(w,"Error").Visibility==Visibility.Visible);
+                        string original=http.Request;
+                        Equal("第一项",DraftExcerpt(w));
+                        SelectWords(w,"未完成片段");
+                        Equal(Visibility.Collapsed,QuoteButton(w).Visibility);
+                        Field<RichTextBox>(w,"Output").SelectAll();
+                        Equal(Visibility.Collapsed,QuoteButton(w).Visibility);
+                        input.Text="新的草稿";
+                        SelectWords(w,"先进先出");
+                        Equal(Visibility.Visible,QuoteButton(w).Visibility);
+                        Equal(Visibility.Collapsed,Field<Button>(w,"Detailed").Visibility);
+                        Equal(Visibility.Collapsed,Field<Button>(w,"Example").Visibility);
+                        foreach (var width in new[]{320,338,464})
+                        {
+                            var root=Layout(w,width,333);
+                            double right=0;
+                            foreach (var id in new[]{"Quote","Copy","Reselect","Action"})
+                            {
+                                var button=Field<Button>(w,id);
+                                double left=button.TranslatePoint(new Point(),root).X;
+                                Equal(true,button.ActualWidth>=26 && left>=right-0.1);
+                                right=left+button.ActualWidth;
+                                Equal(true,right<=width-7);
+                            }
+                        }
+                        Click(w,"Quote");
+                        Equal("先进先出",DraftExcerpt(w));
+                        Equal("新的草稿",input.Text);
+                        Equal(2,http.Calls);
+                        Click(w,retry ? "Action" : "Send");
+                        WaitForAnswer(w);
+                        Equal(3,http.Calls);
+                        Equal(false,http.Request.Contains("未完成片段"));
+                        if (retry)
+                        {
+                            Equal(original,http.Request);
+                            Equal("新的草稿",input.Text);
+                            Equal("先进先出",DraftExcerpt(w));
+                        }
+                        else
+                        {
+                            Equal("先进先出",QuotedLiteral(LastUserQuestion(http.Request)));
+                            Equal(true,LastUserQuestion(http.Request).Contains("新的草稿"));
+                            Equal(false,http.Request.Contains("原来的问题"));
+                            Equal("",input.Text);
+                        }
+                    }
+                    finally { w.Close(); }
+                }
+            }
+        }
+
+        static void TestQuoteValidationRestoresTheUnderlyingInterruptionMessage()
+        {
+            string longText=new string('长',2001);
+            var http=new EndpointStub { Reply=n=>n==1 ? Chunks("短语。"+longText) : new System.Net.Http.HttpResponseMessage(HttpStatusCode.Forbidden) };
+            using (var chat=new Chat(http))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(31,22));
+                    WaitForAnswer(w);
+                    Click(w,"Detailed");
+                    var error=Field<TextBlock>(w,"Error");
+                    PumpUntil(()=>error.Visibility==Visibility.Visible);
+                    string original=error.Text;
+                    Equal(true,original.Contains("403"));
+                    SelectWords(w,longText);
+                    Click(w,"Quote");
+                    Equal(true,error.Text.Contains("2000"));
+                    SelectWords(w,"短语");
+                    Equal(original,error.Text);
+                    Equal(2,http.Calls);
+                }
+                finally { w.Close(); }
+            }
+        }
     }
 }

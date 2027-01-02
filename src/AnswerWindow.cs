@@ -59,6 +59,7 @@ namespace HuaZhi
         string heading;
         AnswerQuote quote, draftQuote;
         bool selectionError, selectionActions, copied, restoredQuestion, quickRequest;
+        string turnError="";
 
         bool HasImage { get { return conversation != null && !conversation.IsFaulted; } }
 
@@ -99,7 +100,7 @@ namespace HuaZhi
             detailed.Click += delegate { Ask(detailed); };
             example.Click += delegate { Ask(example); };
             attach.Click += delegate {
-                if (owner.Busy || attach.Visibility!=Visibility.Visible || output.Selection.IsEmpty) return;
+                if (owner.Busy || !HasImage || !transcript.CanQuoteSelection) return;
                 var selected = ReadSelection();
                 if (selected==null) return;
                 SetDraftQuote(selected);
@@ -241,9 +242,9 @@ namespace HuaZhi
 
         void UpdateQuickActions()
         {
-            if (selectionError) { Error(""); selectionError = false; }
+            if (selectionError) { Error(turnError); selectionError = false; }
             bool selected = !output.Selection.IsEmpty;
-            var visibility = selected && detailed.Visibility==Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            var visibility = !owner.Busy && HasImage && transcript.CanQuoteSelection ? Visibility.Visible : Visibility.Collapsed;
             if (attach.Visibility!=visibility)
             {
                 attach.Visibility=visibility;
@@ -335,6 +336,8 @@ namespace HuaZhi
         {
             CloseStream(false);
             var attempt = owner.Start();
+            turnError="";
+            selectionError=false;
             var token = attempt.Token;
             var previousSources = sources.ContextMenu;
             ClearSources();
@@ -423,6 +426,7 @@ namespace HuaZhi
 
         void End(string label, string error, bool success, bool stopped = false)
         {
+            turnError=error;
             if (activeTurn!=null && activeTurn.Sources.Count>0) ShowSources(activeTurn);
             activeTurn = null;
             web.IsEnabled = true;

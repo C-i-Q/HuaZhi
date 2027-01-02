@@ -43,6 +43,9 @@ namespace HuaZhi
 
         public void Begin(string heading, ContextMenu previousSources, AnswerQuote quote, bool separateQuote=false)
         {
+            // A stopped turn is about to be removed. Releasing its selection must not
+            // synchronously lay out a long answer that no one will see again.
+            if (!completed) deferred=null;
             ClearSelection();
             FormatWhenReady();
             CloseMenu();
@@ -110,6 +113,15 @@ namespace HuaZhi
             // Replacing the live run while someone is selecting it would destroy the selection.
             deferred = text;
             FormatWhenReady();
+        }
+
+        public bool CanQuoteSelection
+        {
+            get
+            {
+                return current!=null && !view.Selection.IsEmpty &&
+                    (completed || view.Selection.End.CompareTo(current.ElementStart)<=0);
+            }
         }
 
         bool SelectingBody()

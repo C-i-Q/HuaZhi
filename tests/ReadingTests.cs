@@ -102,6 +102,33 @@ namespace HuaZhi
             CheckReadingPosition(repeated+"**查看第三份文件**\n"+repeated,"查看第三份文件",338,true);
         }
 
+        static void TestRetrySkipsTypesettingTheDiscardedSelectionOnly()
+        {
+            foreach (bool success in new[]{false,true})
+            {
+                var viewer=Reader(338);
+                var transcript=new AnswerTranscript(viewer,new Button(),Brushes.SeaGreen);
+                const string text="**先进先出**\n先提交的文件先打印。";
+                transcript.Begin(null,null,null);
+                transcript.Append(text);
+                var word=FindReadingText(viewer,"先进先出");
+                viewer.Selection.Select(word,word.GetPositionAtOffset(4));
+                var section=(Section)viewer.Document.Blocks.LastBlock;
+                var body=(Section)section.Blocks.LastBlock;
+                var live=body.Blocks.FirstBlock;
+                transcript.Finish(text,success);
+                Equal(live,body.Blocks.FirstBlock);
+                transcript.Begin("接下来呢？",null,null);
+                ArrangeReader(viewer);
+                Equal(success,viewer.Document.Blocks.Contains(section));
+                Equal(!success,live==body.Blocks.FirstBlock);
+                if (success) Equal(false,AnswerRangeText(section).Contains("**"));
+                transcript.Append("下一项。");
+                transcript.Finish("下一项。",true);
+                Equal("下一项。",AnswerRangeText(((Section)viewer.Document.Blocks.LastBlock).Blocks.LastBlock).Trim());
+            }
+        }
+
         static void TestReadingPositionAfterLastBurstWithClippedLine()
         {
             // A wheel stop may leave almost half of the preceding line above the viewport.
