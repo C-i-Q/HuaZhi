@@ -85,12 +85,22 @@
                     <TextBlock x:Name="Waiting" Grid.Row="1" Text="正在读图…" Style="{StaticResource Hint}" Margin="0,5,0,2" TextAlignment="Center"/>
                 </Grid>
             </Grid>
-            <TextBlock x:Name="Error" Grid.Row="2" TextWrapping="Wrap" FontSize="12" LineHeight="17" Margin="20,3,18,2" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
-                <TextBlock.Style><Style TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{StaticResource Red}"/>
-                    <Style.Triggers><DataTrigger Binding="{Binding Tag, ElementName=StatusBadge}" Value="Stopped"><Setter Property="Foreground" Value="#855618"/></DataTrigger></Style.Triggers>
-                </Style></TextBlock.Style>
-            </TextBlock>
+            <DockPanel Grid.Row="2">
+                <CheckBox x:Name="WithoutHistory" DockPanel.Dock="Right" Style="{StaticResource SettingToggle}" Visibility="Collapsed"
+                          Margin="0,0,20,0" MinHeight="26" VerticalAlignment="Center" Foreground="{StaticResource Green}"
+                          AutomationProperties.Name="不带上文，用原图开始新对话" ToolTip="只带原图、本次问题和附加的引用。回答成功后从这次继续，之前的问答仍可回看。">
+                    <TextBlock Text="不带上文" Margin="0,0,7,0" FontSize="12" VerticalAlignment="Center"/>
+                </CheckBox>
+                <TextBlock x:Name="Error" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" LineHeight="17" Margin="20,3,18,2" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource Red}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Tag, ElementName=StatusBadge}" Value="Stopped"><Setter Property="Foreground" Value="#855618"/></DataTrigger>
+                            <Trigger Property="Tag" Value="Guide"><Setter Property="Foreground" Value="{StaticResource Green}"/></Trigger>
+                        </Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
+            </DockPanel>
             <DockPanel x:Name="Tools" Grid.Row="3" Margin="17,6,13,8" LastChildFill="False">
                 <Button x:Name="Detailed" Style="{StaticResource FollowUp}" Visibility="Collapsed" ToolTip="分步讲解上一条回答，选中文字可单独解释" AutomationProperties.Name="详细解释">
                     <StackPanel Orientation="Horizontal">

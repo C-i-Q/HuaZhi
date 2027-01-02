@@ -627,6 +627,29 @@ namespace HuaZhi
                 SaveView(blocked.View,dir,"unavailable-small",338,298);
                 blocked.View.Close();
             }
+            using (var chat=new Chat(new EndpointStub { Reply=n=>n==2 ? JsonResult(ContextError,System.Net.HttpStatusCode.BadRequest) :
+                Chunks(n==1 ? Example : "同一个队列里，先提交的报告会先打印。") }))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(48,24));
+                    WaitForAnswer(w);
+                    AttachWords(w,"先进先出");
+                    Field<TextBox>(w,"Question").Text="报告和申请表谁先打印？";
+                    Click(w,"Send");
+                    WaitForInterruption(w);
+                    SelectWords(w,"先提交的文件");
+                    SaveView(w,dir,"context-recovery",464,400);
+                    HistoryChoice(w).IsChecked=true;
+                    SaveView(w,dir,"context-recovery-small",320,298);
+                    Click(w,"Action");
+                    WaitForAnswer(w);
+                    SaveView(w,dir,"same-image-restart",464,460);
+                }
+                finally { w.Close(); }
+            }
             var http = new EndpointStub { Reply = n => n == 1 ? Chunks("<search>Python release</search>") :
                 Chunks("**Python 的官方下载页在 python.org。**\n\n进入 Downloads 页面，按操作系统选择安装包即可。[1]") };
             using (var chat = new Chat(http,new FeedStub()))

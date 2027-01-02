@@ -58,9 +58,10 @@ namespace HuaZhi
             };
         }
 
-        protected void Error(string text)
+        protected void Error(string text, bool guidance=false)
         {
             var label = Get<TextBlock>("Error");
+            label.Tag = guidance ? "Guide" : null;
             label.Text = text;
             label.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         }

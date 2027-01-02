@@ -41,7 +41,7 @@ namespace HuaZhi
             };
         }
 
-        public void Begin(string heading, ContextMenu previousSources, AnswerQuote quote, bool separateQuote=false)
+        public void Begin(string heading, ContextMenu previousSources, AnswerQuote quote, bool separateQuote=false, bool fresh=false)
         {
             // A stopped turn is about to be removed. Releasing its selection must not
             // synchronously lay out a long answer that no one will see again.
@@ -64,6 +64,11 @@ namespace HuaZhi
                         BorderThickness=new Thickness(3,0,0,0), BorderBrush=new SolidColorBrush(Color.FromRgb(139,210,192)),
                         Margin=new Thickness(0,hasHistory ? 12 : 0,0,10), Padding=new Thickness(9,1,0,1)
                     };
+                    if (fresh)
+                    {
+                        title.Inlines.Add(new Run("同图新对话") { FontSize=12, FontWeight=FontWeights.SemiBold });
+                        title.Inlines.Add(new LineBreak());
+                    }
                     if (quote != null && separateQuote)
                     {
                         // Distinguish the words being discussed from the reader's own question.

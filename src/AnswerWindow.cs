@@ -49,7 +49,7 @@ namespace HuaZhi
         readonly TextBox question;
         readonly TextBlock status, waiting;
         readonly Button copy, action, send, reselect, sources, detailed, example, attach;
-        readonly CheckBox web;
+        readonly CheckBox web, withoutHistory;
         readonly FrameworkElement reading;
         readonly StringBuilder response = new StringBuilder();
         AnswerStream delivery;
@@ -60,6 +60,7 @@ namespace HuaZhi
         AnswerQuote quote, draftQuote;
         bool selectionError, selectionActions, copied, restoredQuestion, quickRequest;
         string turnError="";
+        bool canRestart, contextRejected;
 
         bool HasImage { get { return conversation != null && !conversation.IsFaulted; } }
 
@@ -84,6 +85,9 @@ namespace HuaZhi
             reading = Get<FrameworkElement>("Reading");
             copy = ButtonNamed("Copy");
             action = ButtonNamed("Action");
+            withoutHistory=Get<CheckBox>("WithoutHistory");
+            withoutHistory.Checked += delegate { RefreshRecovery(); };
+            withoutHistory.Unchecked += delegate { RefreshRecovery(); };
             reselect = ButtonNamed("Reselect");
             reselect.ToolTip = "结束对话，重新框选 (" + settings.Hotkey + ")";
             reselect.Click += delegate { View.Close(); if (selectAgain != null) selectAgain(); };
@@ -159,7 +163,7 @@ namespace HuaZhi
                 catch (Exception) { Error("剪贴板正忙，请再试一次。"); }
             };
             action.Click += delegate {
-                if (action.Visibility != Visibility.Visible) return;
+                if (action.Visibility != Visibility.Visible || !action.IsEnabled) return;
                 if (owner.Busy)
                 {
                     CloseStream(true);
@@ -197,8 +201,28 @@ namespace HuaZhi
             send.IsEnabled = !owner.Busy && HasImage && !string.IsNullOrWhiteSpace(question.Text);
             var hint = Get<TextBlock>("Placeholder");
             hint.Text = draftQuote!=null ? "针对引用内容提问…" : owner.Busy ? "可先写下追问…" :
+                StartFresh ? "用原图提个新问题…" :
                 action.Visibility==Visibility.Visible ? "换个问题，或点重试…" : "继续追问…";
             hint.Visibility = question.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        bool StartFresh { get { return canRestart && withoutHistory.IsChecked==true; } }
+
+        void RefreshRecovery()
+        {
+            if (owner.Busy) return;
+            // An unquoted shortcut refers to the preceding answer. Its wording must
+            // never be silently changed or sent without that answer.
+            bool needsQuestion=StartFresh && quickRequest && quote==null;
+            action.IsEnabled=!needsQuestion;
+            action.ToolTip=needsQuestion ? "关闭「不带上文」可按原问题重试" : "重新发送原问题，保留输入框里的草稿";
+            if (!selectionError)
+            {
+                if (needsQuestion) Error("请写下新问题再发送。",true);
+                else if (StartFresh && contextRejected) Error("将用原图开始新对话。",true);
+                else Error(turnError);
+            }
+            RefreshInput();
         }
 
         void SetStatus(string text)
@@ -249,7 +273,7 @@ namespace HuaZhi
 
         void UpdateQuickActions()
         {
-            if (selectionError) { Error(turnError); selectionError = false; }
+            if (selectionError) { selectionError=false; RefreshRecovery(); }
             bool selected = !output.Selection.IsEmpty;
             var visibility = !owner.Busy && HasImage && transcript.CanQuoteSelection ? Visibility.Visible : Visibility.Collapsed;
             if (attach.Visibility!=visibility)
@@ -344,11 +368,14 @@ namespace HuaZhi
             CloseStream(false);
             var attempt = owner.Start();
             turnError="";
+            contextRejected=false;
             selectionError=false;
             var token = attempt.Token;
             var previousSources = sources.ContextMenu;
             ClearSources();
-            transcript.Begin(heading,previousSources,quote,!quickRequest);
+            bool fresh=StartFresh;
+            withoutHistory.Visibility=Visibility.Collapsed;
+            transcript.Begin(heading,previousSources,quote,!quickRequest,fresh);
             web.IsEnabled = false;
             var source = conversation;
             string prompt = pending;
@@ -359,6 +386,7 @@ namespace HuaZhi
             detailed.Visibility = example.Visibility = attach.Visibility = Visibility.Collapsed;
             reselect.Visibility = Visibility.Collapsed;
             action.Content = "停止";
+            action.IsEnabled=true;
             action.ToolTip = "停止生成，保留已收到的内容";
             action.Visibility = Visibility.Visible;
             copy.IsEnabled = false;
@@ -376,14 +404,16 @@ namespace HuaZhi
             Task.Run(async delegate {
                 string answer = null, error = "";
                 Conversation context = null;
+                bool contextLimit=false;
                 try
                 {
                     context = await source.ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
+                    if (fresh) context=context.SameImage();
                     answer = await chat.SendAsync(settings,context,prompt,stream.Write,token,turn).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { }
-                catch (ChatError e) { error = e.Message; }
+                catch (ChatError e) { error = e.Message; contextLimit=e.ContextLimit; }
                 catch (Exception) { error = "无法处理选区，请重新框选。"; }
                 finally
                 {
@@ -398,9 +428,21 @@ namespace HuaZhi
                                 return;
                             }
                             CloseStream(true);
-                            if (answer != null) context.Remember(prompt, answer);
+                            if (answer != null)
+                            {
+                                context.Remember(prompt,answer);
+                                // Keep the previous context available until the new turn succeeds.
+                                if (fresh) conversation=Task.FromResult(context);
+                                canRestart=false;
+                                withoutHistory.IsChecked=false;
+                            }
+                            else if (contextLimit && context.HasHistory)
+                            {
+                                canRestart=contextRejected=true;
+                                error="对话已超出长度限制。";
+                            }
                             bool searched = turn.Sources.Count > 0;
-                            if (searched && answer==null) error="已找到来源，未完成汇总。"+error;
+                            if (searched && answer==null) error=contextRejected ? "已查到来源，对话过长。" : "已找到来源，未完成汇总。"+error;
                             End(answer==null ? "回答中断" : searched ? "已联网" : "已回答",error,answer!=null);
                         }
                     });
@@ -443,7 +485,7 @@ namespace HuaZhi
             reading.Visibility = response.Length == 0 && heading == null ? Visibility.Visible : Visibility.Collapsed;
             reselect.Visibility = Visibility.Visible;
             action.Content = "重试";
-            action.ToolTip = "重新发送原问题，保留输入框里的草稿";
+            withoutHistory.Visibility=canRestart ? Visibility.Visible : Visibility.Collapsed;
             action.Visibility = success || !HasImage ? Visibility.Collapsed : Visibility.Visible;
             if (!success && response.Length>0) ResetCopy(true);
             transcript.Finish(response.ToString(),success);
@@ -457,12 +499,11 @@ namespace HuaZhi
                 SetDraftQuote(quote);
                 restoredQuestion = true;
             }
-            RefreshInput();
+            RefreshRecovery();
             // Finishing a request must not turn an Enter intended for a still-active
             // button (for example Pin) into an unexpected submission of a draft.
             if (question.IsEnabled && View.IsActive && output.Selection.IsEmpty &&
                 (!View.IsKeyboardFocusWithin || View.IsKeyboardFocused || action.IsKeyboardFocused)) question.Focus();
-            Error(error);
         }
     }
 }

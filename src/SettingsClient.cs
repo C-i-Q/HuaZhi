@@ -131,7 +131,7 @@ namespace HuaZhi
                                 continue;
                             }
                             if (code != 200) throw new ChatError("下载失败，请稍后再试 ("+code+")。");
-                            var bytes = await ReadBounded(response,package.Size,ct,progress).ConfigureAwait(false);
+                            var bytes = await ResponseBody.ReadBounded(response,package.Size,ct,progress).ConfigureAwait(false);
                             var program = package.Verify(bytes);
                             ct.ThrowIfCancellationRequested();
                             return program;
@@ -147,28 +147,6 @@ namespace HuaZhi
                 throw new ChatError("更新包下载或校验失败，已保留当前版本。");
             }
             finally { Chat.Gate.Release(); }
-        }
-
-        static async Task<byte[]> ReadBounded(HttpResponseMessage response, int max, CancellationToken ct, Action<int> progress)
-        {
-            if (response.Content.Headers.ContentLength > max) throw new InvalidDataException();
-            using (ct.Register(response.Dispose))
-            using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-            using (var data = new MemoryStream())
-            {
-                var buffer = new byte[8192];
-                int read, last = -1;
-                while ((read = await stream.ReadAsync(buffer,0,buffer.Length,ct).ConfigureAwait(false)) != 0)
-                {
-                    if (data.Length + read > max) throw new InvalidDataException();
-                    data.Write(buffer,0,read);
-                    int percent = (int)(data.Length * 100 / max);
-                    if (progress != null && percent != last) progress(percent);
-                    last = percent;
-                }
-                ct.ThrowIfCancellationRequested();
-                return data.ToArray();
-            }
         }
 
         async Task<Dictionary<string,object>> GetAsync(string url, string key, CancellationToken stop)
@@ -194,7 +172,7 @@ namespace HuaZhi
                             if (code == 404 || code == 405) throw new ChatError("接口不提供模型列表，请手动填写 (" + code + ")。");
                             throw ChatError.Http(code);
                         }
-                        var data = await ReadBounded(response,MaxBytes,ct,null).ConfigureAwait(false);
+                        var data = await ResponseBody.ReadBounded(response,MaxBytes,ct,null).ConfigureAwait(false);
                         string text = Encoding.UTF8.GetString(data).TrimStart('\uFEFF');
                         var json = new JavaScriptSerializer { MaxJsonLength = MaxBytes, RecursionLimit = 32 };
                         var result = json.DeserializeObject(text) as Dictionary<string,object>;

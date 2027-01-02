@@ -26,6 +26,8 @@ namespace HuaZhi
         string firstQuestion, first;
         readonly Queue<KeyValuePair<string, string>> recent = new Queue<KeyValuePair<string, string>>();
         public Conversation(string imageUri) { image = imageUri; }
+        public bool HasHistory { get { return first!=null; } }
+        public Conversation SameImage() { return new Conversation(image); }
 
         public static string QuickQuestion(bool example, string selected)
         {
@@ -84,7 +86,13 @@ namespace HuaZhi
 
     sealed class ChatError : Exception
     {
-        public ChatError(string message) : base(message) { }
+        public readonly bool ContextLimit;
+        public ChatError(string message, bool contextLimit=false) : base(message) { ContextLimit=contextLimit; }
+
+        public static ChatError TooMuchContext()
+        {
+            return new ChatError("内容超过模型上限，请缩短问题或缩小选区。",true);
+        }
 
         public static ChatError Http(int code)
         {
@@ -226,6 +234,8 @@ namespace HuaZhi
                                 return await ReadAnswer(new EventStream(stream), settings.Format, chunk, ct).ConfigureAwait(false);
                             }
                         }
+                        if ((code==400 || code==422) && await ContextExceeded(response,ct).ConfigureAwait(false))
+                            throw ChatError.TooMuchContext();
                         if (attempt != 0 || (code != 429 && code != 502 && code != 503 && code != 504)) throw ChatError.Http(code);
                     }
                 }
@@ -234,16 +244,45 @@ namespace HuaZhi
             }
         }
 
+        // Do not surface arbitrary error bodies, which can include input or credentials.
+        // A small, time-bounded diagnostic is only useful on validation failures.
+        static async Task<bool> ContextExceeded(HttpResponseMessage response, CancellationToken ct)
+        {
+            if (response.Content==null) return false;
+            using (var limit=CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                limit.CancelAfter(1200);
+                try
+                {
+                    const int max=8192;
+                    var data=await ResponseBody.ReadBounded(response,max,limit.Token,null).ConfigureAwait(false);
+                    var json=new JavaScriptSerializer { MaxJsonLength=max,RecursionLimit=12 };
+                    var frame=json.Deserialize<Frame>(Encoding.UTF8.GetString(data).TrimStart('\uFEFF'));
+                    return frame!=null && frame.ContextExceeded();
+                }
+                catch (Exception) { ct.ThrowIfCancellationRequested(); return false; }
+            }
+        }
+
         sealed class Frame
         {
             public Choice[] choices { get; set; }
             public object error { get; set; }
+            public object code { get; set; }
             public string type { get; set; }
             public object delta { get; set; }
             public object text { get; set; }
             public int? output_index { get; set; }
             public int? content_index { get; set; }
             public ResponseStatus response { get; set; }
+
+            public bool ContextExceeded()
+            {
+                var details=(error ?? (response==null ? null : response.error)) as IDictionary<string,object>;
+                object value;
+                string reason=details!=null && details.TryGetValue("code",out value) ? value as string : type=="error" ? code as string : null;
+                return reason=="context_length_exceeded" || reason=="context_window_exceeded";
+            }
         }
         sealed class ResponseStatus
         {
@@ -273,6 +312,7 @@ namespace HuaZhi
                 if (data.Length == 0) continue;
                 if (data == "[DONE]") { finished = format == ApiFormat.ChatCompletions; break; }
                 Frame frame = json.Deserialize<Frame>(data);
+                if (frame!=null && frame.ContextExceeded()) throw ChatError.TooMuchContext();
                 if (frame == null || frame.error != null) throw new ChatError("服务端中止了解读，请稍后重试。");
                 string text;
                 bool lengthLimit = false;

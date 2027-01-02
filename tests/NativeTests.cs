@@ -263,6 +263,7 @@ namespace HuaZhi
             transcriptScrolling();
             ReadAndQuoteInWindow();
             focusAtCompletion();
+            contextKeyboard();
             bool customChecked = false;
             foreach (int key in new[] { 27, 13, 13 })
             {
