@@ -71,20 +71,20 @@ namespace HuaZhi
             View.Activate();
         }
 
-        Drawing.Size FitPanel(Drawing.Rectangle work, Drawing.Size actual, double scale, out Action<bool> finish)
+        Drawing.Size FitPanel(Drawing.Rectangle work, Drawing.Size actual, double previousScale, double scale, out Action<bool> finish)
         {
-            // An actual user resize takes precedence over our last requested size.
+            // Compare at the beginning of the move. A subsequent DPI change can resize
+            // the HWND automatically and must not turn a temporary limit into a preference.
             Size nextPreferred = preferred;
             if (!actual.IsEmpty)
             {
-                double previous = GetDpiForWindow(new WindowInteropHelper(View).Handle) / 96.0;
-                if (actual.Width != placed.Width) nextPreferred.Width = actual.Width / previous;
-                if (actual.Height != placed.Height) nextPreferred.Height = actual.Height / previous;
+                if (actual.Width != placed.Width) nextPreferred.Width = actual.Width / previousScale;
+                if (actual.Height != placed.Height) nextPreferred.Height = actual.Height / previousScale;
             }
             var nextMin = new Size(Math.Min(minimum.Width, work.Width / scale),
                 Math.Min(minimum.Height, work.Height / scale));
-            var nextPlaced = new Drawing.Size(Math.Min(work.Width, (int)Math.Ceiling(nextPreferred.Width * scale)),
-                Math.Min(work.Height, (int)Math.Ceiling(nextPreferred.Height * scale)));
+            var nextPlaced = new Drawing.Size(Math.Min(work.Width, (int)Math.Ceiling(Math.Max(nextMin.Width,nextPreferred.Width) * scale)),
+                Math.Min(work.Height, (int)Math.Ceiling(Math.Max(nextMin.Height,nextPreferred.Height) * scale)));
 
             // WPF enforces minimums during the move. Only raise them after the native move
             // succeeds, or WPF may enlarge the panel even when the move itself fails.
@@ -122,7 +122,7 @@ namespace HuaZhi
                 preferred = new Size(View.Width,View.Height);
                 minimum = new Size(View.MinWidth,View.MinHeight);
                 Action<bool> finish;
-                var size = FitPanel(work,Drawing.Size.Empty,scale,out finish);
+                var size = FitPanel(work,Drawing.Size.Empty,scale,scale,out finish);
                 var rect = RegionMath.Place(area.Value, size, work);
                 bool positioned = SetWindowPos(hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, 0x0014);
                 finish(positioned);

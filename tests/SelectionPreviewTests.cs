@@ -214,13 +214,18 @@ namespace HuaZhi
                             Equal(next,panel.Preview.Bounds);
                             Equal(true,input.IsKeyboardFocused);
                         }
-                        // The panel, still temporarily constrained by the smaller work area,
-                        // leads the return trip. The next picture drag must restore the normal
-                        // size and WPF minimums instead of accepting the temporary size as manual.
+                        // The panel itself leads the return trip. It should fit on release,
+                        // without needing an extra picture drag to restore the normal size.
                         var panelHandle = new WindowInteropHelper(panel.View).Handle;
                         SendMessage(panelHandle,0x0231,IntPtr.Zero,IntPtr.Zero);
                         PanelStep(panelHandle,Translate(WindowBounds(panel.View),18,12));
                         SendMessage(panelHandle,0x0232,IntPtr.Zero,IntPtr.Zero);
+                        panel.View.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+                        Console.WriteLine("Panel release: expected {0}, actual {1}",before.Size,WindowBounds(panel.View).Size);
+                        Equal(before.Size,WindowBounds(panel.View).Size);
+                        Equal(minWidth,panel.View.MinWidth);
+                        Equal(minHeight,panel.View.MinHeight);
+                        Equal(false,WindowBounds(panel.View).IntersectsWith(panel.Preview.Bounds));
                         panel.Preview.MoveTogether(next,work);
                         panel.View.Dispatcher.Invoke(delegate {},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                         Equal(before.Size,WindowBounds(panel.View).Size);
@@ -290,6 +295,89 @@ namespace HuaZhi
             var scrolled=RegionMath.FollowImage(panel,panel,wide,work,screens);
             Equal(wide.Size,scrolled.Size);
             Equal(false,scrolled.IntersectsWith(panel));
+        }
+
+        static Rectangle DropPanel(PanelWindow panel, Rectangle work)
+        {
+            var w=panel.View;
+            var handle=new WindowInteropHelper(w).Handle;
+            var next=WindowBounds(w);
+            next.Location=new Point(work.Left+150,work.Top+26);
+            SendMessage(handle,0x0231,IntPtr.Zero,IntPtr.Zero);
+            try { PanelStep(handle,next); }
+            finally { SendMessage(handle,0x0232,IntPtr.Zero,IntPtr.Zero); }
+            w.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+            return WindowBounds(w);
+        }
+
+        static double WindowScale(PanelWindow panel)
+        {
+            return System.Windows.PresentationSource.FromVisual(panel.View).CompositionTarget.TransformToDevice.M11;
+        }
+
+        static void panelDisplayFit()
+        {
+            var home=Screen.PrimaryScreen.WorkingArea;
+            foreach (var screen in Screen.AllScreens)
+            {
+                var other=screen.WorkingArea;
+                if (other==home || other.Width<960 || other.Height<680 || home.Width<960 || home.Height<680) continue;
+                var area=new Rectangle(home.Left+40,home.Top+48,64,32);
+                using (var chat=new Chat(new EndpointStub()))
+                using (var image=new Bitmap(area.Width,area.Height))
+                {
+                    var panel=new AnswerWindow(Config(),chat,()=>{});
+                    try
+                    {
+                        panel.ShowNear(area,new SelectionPreview(image,area));
+                        var w=panel.View;
+                        var picture=panel.Preview;
+                        double a=WindowScale(panel);
+                        var initial=WindowBounds(w);
+                        // Only height was temporarily limited. The width change is manual.
+                        var cramped=new Rectangle(home.Left,home.Top,home.Width,(int)(280*a));
+                        picture.MoveTogether(picture.Bounds,cramped);
+                        w.Width=392;
+                        w.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+                        Equal(cramped.Height,WindowBounds(w).Height);
+                        var there=DropPanel(panel,other);
+                        double b=WindowScale(panel);
+                        Console.WriteLine("Constrained panel release: {0}x{1} at {2:P0} -> {3} at {4:P0}.",
+                            initial.Width,cramped.Height,a,there.Size,b);
+                        Equal(true,Math.Abs(there.Width-392*b)<=1 && Math.Abs(there.Height-368*b)<=1);
+                        Equal(true,other.Contains(there));
+                        Equal(false,there.IntersectsWith(picture.Bounds));
+                        Equal(area.Size,picture.ImageArea.Size);
+                        var back=DropPanel(panel,home);
+                        Equal(true,Math.Abs(back.Width-392*a)<=1 && back.Height==initial.Height);
+
+                        // Make a panel that fits the taller logical desktop only. Moving by
+                        // the title bar alone must keep the input reachable on the shorter one.
+                        bool homeTaller=home.Height/a>other.Height/b;
+                        var taller=homeTaller ? home : other;
+                        var smaller=homeTaller ? other : home;
+                        double smallScale=homeTaller ? b : a, largeScale=homeTaller ? a : b;
+                        double height=Math.Floor(taller.Height/largeScale)-44;
+                        if (height*smallScale<smaller.Height+20) return;
+                        if (!homeTaller) DropPanel(panel,taller);
+                        w.Height=height;
+                        w.Dispatcher.Invoke(delegate {},DispatcherPriority.ApplicationIdle);
+                        var manual=WindowBounds(w);
+                        var limited=DropPanel(panel,smaller);
+                        Console.WriteLine("Tall panel: {0} -> {1}, work height {2}.",manual.Height,limited.Height,smaller.Height);
+                        Equal(true,smaller.Contains(limited));
+                        Equal(smaller.Height,limited.Height);
+                        Equal(false,limited.IntersectsWith(picture.Bounds));
+                        var restored=DropPanel(panel,taller);
+                        Equal(true,Math.Abs(manual.Height-restored.Height)<=1 && Math.Abs(manual.Width-restored.Width)<=1);
+                        Equal(area.Size,picture.ImageArea.Size);
+                        Equal(false,restored.IntersectsWith(picture.Bounds));
+                        Console.WriteLine("Tall panel restored to {0} without a picture drag.",restored.Size);
+                    }
+                    finally { panel.View.Close(); }
+                }
+                return;
+            }
         }
 
         static void TestReverseDragKeepsVisibleSeamButAvoidsGapBetweenDisplays()

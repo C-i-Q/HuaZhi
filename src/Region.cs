@@ -74,18 +74,22 @@ namespace HuaZhi
             return Place(next, panel.Size, work);
         }
 
+        public static bool VisibleAcross(Rectangle rect, Rectangle[] displays)
+        {
+            // Adjacent work areas don't overlap. Preserve a fully visible placement
+            // straddling the seam, but exclude taskbars and gaps between displays.
+            long visible=0;
+            foreach (var area in displays) visible+=OverlapArea(rect.X,rect.Y,rect.Width,rect.Height,area);
+            return visible==(long)rect.Width*rect.Height;
+        }
+
         public static Rectangle FollowImage(Rectangle previous, Rectangle next, Rectangle image,
                                             Rectangle work, Rectangle[] displays)
         {
             image.Offset(next.X-previous.X,next.Y-previous.Y);
             if (!image.IntersectsWith(next))
             {
-                if (work.Contains(image)) return image;
-                // Monitor work areas don't overlap. At the seam the image can be fully visible
-                // although neither monitor contains it on its own. Don't flip it to the far side.
-                long visible = 0;
-                foreach (var area in displays) visible += OverlapArea(image.X,image.Y,image.Width,image.Height,area);
-                if (visible==(long)image.Width*image.Height) return image;
+                if (work.Contains(image) || VisibleAcross(image,displays)) return image;
             }
             // Keep the original physical size, even with a crop larger than the destination.
             // Try sliding it along one edge before switching to a different side of the panel.

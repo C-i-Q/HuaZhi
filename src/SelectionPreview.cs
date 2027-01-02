@@ -15,7 +15,7 @@ namespace HuaZhi
         readonly int inset;
         readonly Rectangle initial;
         IntPtr companion;
-        internal delegate Size FitCompanion(Rectangle work, Size actual, double scale, out Action<bool> finish);
+        internal delegate Size FitCompanion(Rectangle work, Size actual, double previousScale, double scale, out Action<bool> finish);
         FitCompanion fitPanel;
         const uint KeepOrder = 0x0214; // NOZORDER | NOACTIVATE | NOOWNERZORDER
         const uint NoSize = 0x0001, MoveOnly = KeepOrder | NoSize;
@@ -25,12 +25,14 @@ namespace HuaZhi
         Rectangle grabbedImage, grabbedPanel;
         HwndSource panelSource;
         Rectangle panelOrigin, imageOrigin, lastPanel;
+        double panelScale;
         Rectangle[] dragDisplays;
         bool sizing, moving;
 
         [StructLayout(LayoutKind.Sequential)]
         struct NativeRect { public int Left, Top, Right, Bottom; }
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
         [DllImport("user32.dll")] static extern IntPtr BeginDeferWindowPos(int count);
         [DllImport("user32.dll")] static extern IntPtr DeferWindowPos(IntPtr batch, IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
@@ -150,6 +152,7 @@ namespace HuaZhi
                     break;
                 case 0x0231: // WM_ENTERSIZEMOVE
                     panelOrigin = lastPanel = PanelBounds();
+                    panelScale=GetDpiForWindow(hwnd)/96.0;
                     imageOrigin = Bounds;
                     dragDisplays = Array.ConvertAll(Screen.AllScreens,screen=>screen.WorkingArea);
                     break;
@@ -160,6 +163,7 @@ namespace HuaZhi
                     break;
                 case 0x001f: // WM_CANCELMODE
                 case 0x0232: // WM_EXITSIZEMOVE
+                    if (msg==0x0232 && moving && !sizing && !panelOrigin.IsEmpty) FitOnRelease();
                     panelOrigin = Rectangle.Empty;
                     dragDisplays = null;
                     moving = sizing = false;
@@ -179,11 +183,40 @@ namespace HuaZhi
             {
                 if (target.Location!=Location && !SetWindowPos(Handle,IntPtr.Zero,target.X,target.Y,0,0,MoveOnly)) return;
                 lastPanel = next;
-                // A native panel drag moves only the image here. If we crossed displays,
-                // the next image drag still needs to restore or constrain the panel's size.
+                // Leave the panel under native control until the move loop exits.
                 if (work!=fittedWork) fittedWork=Rectangle.Empty;
             }
             finally { positioning=false; }
+        }
+
+        void FitOnRelease()
+        {
+            if (positioning || fitPanel==null) return;
+            var panel=PanelBounds();
+            if (panel.IsEmpty) return;
+            var work=Screen.FromRectangle(panel).WorkingArea;
+            if (work==fittedWork && panel.Width<=work.Width && panel.Height<=work.Height) return;
+            positioning=true;
+            Action<bool> finish=null;
+            bool applied=false;
+            try
+            {
+                var size=fitPanel(work,panelOrigin.Size,panelScale,GetDpiForWindow(companion)/96.0,out finish);
+                var target=new Rectangle(panel.Location,size);
+                if (!RegionMath.VisibleAcross(target,dragDisplays))
+                {
+                    target.X=Math.Max(work.Left,Math.Min(target.X,work.Right-size.Width));
+                    target.Y=Math.Max(work.Top,Math.Min(target.Y,work.Bottom-size.Height));
+                }
+                applied=target==panel || SetWindowPos(companion,IntPtr.Zero,target.X,target.Y,size.Width,size.Height,KeepOrder);
+                if (applied) fittedWork=work;
+            }
+            finally
+            {
+                if (finish!=null) finish(applied);
+                positioning=false;
+            }
+            if (applied) FollowPanel();
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -217,12 +250,12 @@ namespace HuaZhi
             if (panel.IsEmpty || positioning) return;
             Size actual = panel.Size;
             Action<bool> finish = null;
-            if (fitPanel != null && fittedWork != work)
+            if (fitPanel != null && (fittedWork != work || actual.Width>work.Width || actual.Height>work.Height))
             {
                 var center = new Point(work.Left + work.Width / 2,work.Top + work.Height / 2);
                 uint dpi, dpiY;
                 double scale = GetDpiForMonitor(MonitorFromPoint(center,2),0,out dpi,out dpiY)==0 ? dpi / 96.0 : 1.0;
-                panel.Size = fitPanel(work,actual,scale,out finish);
+                panel.Size = fitPanel(work,actual,GetDpiForWindow(companion)/96.0,scale,out finish);
             }
             // The opposite side may fit better near an edge. That temporary placement
             // must not replace the offset the user started this gesture with.

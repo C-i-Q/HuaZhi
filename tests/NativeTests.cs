@@ -257,6 +257,7 @@ namespace HuaZhi
             DragFixture(true);
             CheckKeptSelection(selection);
             linkedPanel();
+            panelDisplayFit();
             transcript();
             transcriptSources();
             transcriptScrolling();
