@@ -426,6 +426,104 @@ namespace HuaZhi
             }
         }
 
+        // Raise WPF's data preparation event in memory. Nothing goes to the clipboard.
+        static string SelectionCopy(RichTextBox output, bool drag=false)
+        {
+            var data=new DataObject();
+            data.SetData(DataFormats.UnicodeText,output.Selection.Text);
+            data.SetData(DataFormats.Text,output.Selection.Text);
+            data.SetData(DataFormats.Rtf,"synthetic rich data");
+            output.RaiseEvent(new DataObjectCopyingEventArgs(data,drag));
+            Equal("synthetic rich data",data.GetData(DataFormats.Rtf));
+            Equal(data.GetData(DataFormats.UnicodeText),data.GetData(DataFormats.Text));
+            return (string)data.GetData(DataFormats.UnicodeText);
+        }
+
+        static void TestPlainTextCopyRestoresOnlyWholeFormulasAndLeavesRichDataIntact()
+        {
+            var http=new EndpointStub { Reply=n=>Chunks(n==1 ? @"上下文 $n_i^2$ 和 $\frac{1}{2}$。" : "当前回答") };
+            using (var chat=new Chat(http))
+            {
+                string copied=null;
+                var panel=new AnswerWindow(Config(),chat,()=>{},copyText:value=>copied=value);
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(42,28));
+                    WaitForAnswer(w);
+                    Click(w,"Example");
+                    WaitForAnswer(w);
+                    var output=Field<RichTextBox>(w,"Output");
+                    var math=TopMathSpans(output.Document.Blocks.FirstBlock);
+                    output.Selection.Select(math[1].ContentEnd,math[0].ContentStart);
+                    string display=output.Selection.Text;
+                    Equal(@"$n_i^2$ 和 $\frac{1}{2}$",SelectionCopy(output));
+                    Equal(display,SelectionCopy(output,true));
+                    Equal(display,output.Selection.Text);
+                    SelectWords(w,"i");
+                    Equal("i",SelectionCopy(output));
+                    Click(w,"Copy");
+                    Equal("当前回答",copied);
+                    Equal(2,http.Calls);
+                }
+                finally { w.Close(); }
+            }
+        }
+
+        static void TestCopyLongSelectionRetainsLineBreaksCodeAndFormulaBeyondQuoteLimit()
+        {
+            string words=new string('字',2100);
+            string code="    a = 1\n\tb = 2";
+            var http=new EndpointStub { Reply=n=>Chunks("```py\n"+code+"\n```\n"+words+" $x_i$ 结尾") };
+            using (var chat=new Chat(http))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(42,28));
+                    WaitForAnswer(w);
+                    var output=Field<RichTextBox>(w,"Output");
+                    var begin=FindReadingText(output,"    a = 1");
+                    var end=FindReadingText(output," 结尾").GetPositionAtOffset(1);
+                    output.Selection.Select(begin,end);
+                    Equal(code+"\n"+words+" $x_i$ ",SelectionCopy(output).Replace("\r\n","\n"));
+                    Click(w,"Quote");
+                    Equal(true,Field<TextBlock>(w,"Error").Text.Contains("2000"));
+                    Equal(1,http.Calls);
+                }
+                finally { w.Close(); }
+            }
+        }
+
+        static void TestCodeQuoteKeepsFirstLineIndentAndDoesNotSendWhitespaceAlone()
+        {
+            const string code="    a = 1\n    b = 2";
+            var http=new EndpointStub { Reply=n=>Chunks(n==1 ? "```py\n"+code+"\n```" : "解释完成") };
+            using (var chat=new Chat(http))
+            {
+                var panel=new AnswerWindow(Config(),chat,()=>{});
+                var w=panel.View;
+                try
+                {
+                    panel.Begin(new Bitmap(23,17));
+                    WaitForAnswer(w);
+                    SelectWords(w,"    ");
+                    Click(w,"Detailed");
+                    Equal(1,http.Calls);
+                    Equal(Visibility.Visible,Field<TextBlock>(w,"Error").Visibility);
+                    var output=Field<RichTextBox>(w,"Output");
+                    output.SelectAll();
+                    Click(w,"Quote");
+                    Field<TextBox>(w,"Question").Text="这两行是同级吗？";
+                    Click(w,"Send");
+                    WaitForAnswer(w);
+                    Equal(code,QuotedLiteral(LastUserQuestion(http.Request)).Replace("\r\n","\n"));
+                }
+                finally { w.Close(); }
+            }
+        }
+
         static void TestQuoteRestoresOnlyCompleteExpressionsInProse()
         {
             var http=new EndpointStub { Reply=n=>Chunks(n==1 ? @"两项为 $x^2$ 和 $\sqrt{y}$，请比较。" : "已比较。") };

@@ -14,14 +14,31 @@ namespace HuaZhi
             public bool Math;
         }
 
-        readonly List<Part> parts = new List<Part>();
+        readonly List<Part> parts;
         public readonly string Text;
 
         public AnswerQuote(TextSelection selection, int limit)
         {
-            string plain = selection.Text.Trim();
-            if (plain.Length == 0 || plain.Length > limit) { Text = plain; return; }
+            // A WPF paragraph can contribute a final CRLF. Leading spaces and tabs can
+            // be meaningful (in particular on the first line of a code selection).
+            string plain = selection.Text.Trim('\r','\n');
+            if (string.IsNullOrWhiteSpace(plain)) { Text=""; return; }
+            if (plain.Length > limit) { Text = plain; return; }
+            parts = ReadParts(selection);
+            Text = Source(parts).Trim('\r','\n');
+        }
 
+        // Let WPF prepare the normal rich formats. Only plain text needs the source
+        // of a whole formula, and copying has neither a quote limit nor trimming.
+        public static string CopyWithFormulas(TextSelection selection)
+        {
+            var selected=ReadParts(selection,true);
+            return selected==null ? null : Source(selected);
+        }
+
+        static List<Part> ReadParts(TextSelection selection, bool onlyWithMath=false)
+        {
+            var parts=new List<Part>();
             // Plain WPF text loses the distinction between n_i^2 and ni2. Restore the source
             // only for complete expressions; never extend a selection to include adjacent text.
             var cursor = selection.Start;
@@ -32,18 +49,24 @@ namespace HuaZhi
                 while (element != null && !(element is Span && element.Tag is string)) element = element.Parent as Inline;
                 if (element == null) continue;
                 if (HasText(element.ContentStart,selection.Start) || HasText(selection.End,element.ContentEnd)) continue;
-                AddLiteral(cursor,element.ContentStart);
+                AddLiteral(parts,cursor,element.ContentStart);
                 parts.Add(new Part { Content=(string)element.Tag, Math=true });
                 cursor = p = element.ContentEnd;
             }
-            AddLiteral(cursor,selection.End);
+            if (onlyWithMath && parts.Count==0) return null;
+            AddLiteral(parts,cursor,selection.End);
+            return parts;
+        }
+
+        static string Source(List<Part> parts)
+        {
             var source = new StringBuilder();
             foreach (var part in parts)
             {
                 if (part.Math) source.Append('$').Append(part.Content).Append('$');
                 else source.Append(part.Content);
             }
-            Text = source.ToString().Trim();
+            return source.ToString();
         }
 
         static bool HasText(TextPointer start, TextPointer end)
@@ -51,7 +74,7 @@ namespace HuaZhi
             return start.CompareTo(end)<0 && new TextRange(start,end).Text.Length!=0;
         }
 
-        void AddLiteral(TextPointer start, TextPointer end)
+        static void AddLiteral(List<Part> parts, TextPointer start, TextPointer end)
         {
             if (start.CompareTo(end)>=0) return;
             string content = new TextRange(start,end).Text;

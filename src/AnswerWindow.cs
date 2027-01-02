@@ -109,6 +109,13 @@ namespace HuaZhi
             };
             ButtonNamed("RemoveQuote").Click += delegate { SetDraftQuote(null); question.Focus(); };
             output.SelectionChanged += delegate { UpdateQuickActions(); };
+            DataObject.AddCopyingHandler(output,(s,e)=>{
+                if (e.IsDragDrop || output.Selection.IsEmpty) return;
+                string text=AnswerQuote.CopyWithFormulas(output.Selection);
+                if (text==null) return;
+                e.DataObject.SetData(DataFormats.UnicodeText,text);
+                e.DataObject.SetData(DataFormats.Text,text);
+            });
             Get<DockPanel>("Tools").SizeChanged += (s,e) => {
                 if (e.WidthChanged) FitTools(e.NewSize.Width);
             };
